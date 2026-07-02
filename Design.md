@@ -1,0 +1,315 @@
+# papr — Design Specification
+
+> **Audience:** the papr team, contributors, and AI coding agents (Claude Code).
+> **Purpose:** the UI/UX source of truth — *how papr looks and behaves*. It specifies screens, components, interaction patterns, and design tokens precisely enough to build from. It pairs with `ARCHITECTURE.md` (the *what/how-built* spec, owner of `FR`/`DR`/data) and `CLAUDE.md` (agent rules).
+> **How the docs relate:**
+> - **This file owns:** Screens (`SCR-##`), Components (`CMP-##`), Interaction patterns (`INT-##`), design tokens, typography, accessibility baseline.
+> - Every screen lists the **`FR-###`** (from `ARCHITECTURE.md`) it satisfies, so design ↔ behaviour ↔ module are traceable end to end.
+> - The interactive wireframe `papr wireframes v2 (standalone).html` is the **visual reference**; this document is its written, buildable specification. Where they differ, **this document wins** (the wireframe lags edits).
+>
+> **Status:** living spec, iteration v4 (SDD-ready; dual typesetting engines finalized). Source of truth for layout & interaction; **not** for final visual styling (see §1, the durable/skin split). Last updated 2026-06-20.
+
+---
+
+## 0. Product thesis
+
+A writer shouldn't need five tools — Docs for notes, Scrivener for books, Overleaf for typesetting, Excalidraw for diagrams, a corkboard app for planning. papr unifies them under one visual grammar, entirely local. *Your words never leave this machine.*
+
+---
+
+## 1. CRITICAL: durable spec vs. wireframe-only skin
+
+The wireframe wears a deliberate **hand-drawn "sketch skin"** as a *fidelity signal* — it says "this is structure, not final UI." Two things are true at once, and conflating them is the most likely build mistake:
+
+- **Durable (build this):** information architecture, layout structure, the four pane types, interaction patterns, component states, color *intent/roles*, type *hierarchy*, the six principles (§9). These carry into production unchanged.
+- **Wireframe-only (do NOT build this):** the sketch aesthetic itself — wobbly asymmetric `border-radius`, hard-offset solid shadows (`7px 7px 0`), gray repeating-gradient placeholder bars (`.para`), cross-hatch image placeholders, card rotations, the browser-window frame (`.winbar`), the annotations layer, and Comfortaa-as-display. Production uses the token system in §2 with Tailwind for layout (per `ARCHITECTURE.md` §8).
+
+| Element | Wireframe shows | Production builds |
+|---|---|---|
+| Borders | Wobbly hand-drawn, asymmetric radius | Clean tokenized radius (`--radius`) |
+| Elevation | Hard solid offset `7px 7px 0` | Soft tokenized shadow (`--shadow-*`), defined in the visual pass |
+| Body text placeholder | Gray `.para` bars | Real content / real empty states |
+| Images | Cross-hatch + label | Real thumbnails / real previews |
+| Corkboard cards | Slight rotation | Upright (rotation optional, ≤1°, decorative only) |
+| Window chrome | `.winbar` three-dots + URL | None — papr is the app, not a mock of one |
+| Display font | Comfortaa everywhere | Per §2 typography (Comfortaa retained as the brand/UI face; see token note) |
+
+**Rule for agents:** when a wireframe detail is sketch-skin, implement the *structure and behaviour* it encodes, not its sketch styling.
+
+---
+
+## 2. Design tokens (canonical — referenced by `ARCHITECTURE.md` §8)
+
+Production theming = **Tailwind for layout/spacing + CSS custom properties for these color/type tokens**, toggled via `data-theme` on `<html>`, persisted in `settings` (FR-121). Token *names* below are canonical; use them everywhere (no ad-hoc hexes).
+
+### Color roles (values are the v2 light "paper" palette; dark theme overrides the same names)
+| Token | Light value | Role |
+|---|---|---|
+| `--bg` | `#f6f4ee` | App background ("paper") |
+| `--surface` | `#fbfaf6` | Cards / panels |
+| `--fill` | `#ece9e1` | Sidebars, light boxes, rails |
+| `--border` | `#c5c2b8` | Hairlines, dividers, input borders |
+| `--text` | `#2c2a26` | Primary text & icons ("ink") |
+| `--text-soft` | `#5a574f` | Secondary text, captions |
+| `--accent` | `#2f6db0` | THE single accent — active, selection, primary actions only |
+| `--accent-soft` | `#bfd4ea` | Accent backgrounds, selected-row fills, focus rings |
+| `--marker` | `rgba(255,209,71,.55)` | Highlighter; used sparingly |
+
+> **Restraint rule:** one accent only. No gradients, no decorative color. Every colored element earns its place (principle §9.5).
+
+### Status colors (the `status` field; cycle order todo → drafting → needs-edit → complete)
+| Status value | Token | Value | Dot meaning |
+|---|---|---|---|
+| `todo` | `--status-todo` | `#b3543e` (red-clay) | not started |
+| `drafting` | `--status-drafting` | `#2f6db0` (= accent) | in progress / draft |
+| `needs-edit` | `--status-needs-edit` | `#c98a3c` (`--warn`) | needs editing |
+| `complete` | `--status-complete` | `#5f8d6a` (`--good`) | done |
+| (label-only) | `--status-idea` | `rgba(255,209,71,.9)` | idea/POV accent (yellow/purple in labels) |
+
+### Typography
+- **UI + content face:** **Comfortaa** (300–700). In production it remains the brand/interface face; it is *not* a wireframe-only choice. (If a future visual pass swaps the content face for readability, that's a tokened change — `--font-ui` / `--font-content`.)
+- **Monospace:** `--font-mono` (e.g. system mono) — **reserved** for code, file names, word counts, timestamps, status metadata. **Rule: mono = machine/data, Comfortaa = human/content.**
+- **Scale tokens:** `--fs-100` (caption) … `--fs-600` (page title); `--lh-tight`, `--lh-normal`, `--lh-loose`. Editor font-size / line-height / page-width are user settings (FR-121) and must read from tokens, not literals.
+
+### Shape, spacing, motion
+- `--radius` (base corner), `--radius-sm`, `--radius-lg`. **Production radius is symmetric** (the wobble is wireframe-only).
+- Spacing on a 4px base scale (Tailwind spacing is fine).
+- `--shadow-1/-2` defined in the visual pass (soft, not the hard wireframe offset).
+- Motion: prefers-reduced-motion respected; transitions ≤150ms for state changes.
+
+---
+
+## 3. Layout shell & the four pane types (durable)
+
+Every workspace composes from four pane types — this consistency is load-bearing (NFR-05):
+
+| Pane | Token width | Role |
+|---|---|---|
+| `rail` (CMP-01) | 56px | Icon nav; what a `side` collapses into |
+| `side` (CMP-02) | ~220px | Binder / outline / folders / file tree |
+| `main` (CMP-03) | flex | Editor / canvas / preview; split-view capable |
+| `inspector` (CMP-04) | ~232px | Metadata / properties / snapshots / shape props |
+
+Plus `toolbar` (CMP-05) on top and `status bar` (CMP-06, mono) at the bottom. The status bar always shows word count + cursor position (when editing) and a **durability indicator** ("saved locally ✓"; FR-111/113).
+
+**The universal pattern (INT-01):** select a thing in `side`/`main` → edit/inspect it in the right-hand pane. The book inspector, the diagram shape inspector, and the research viewer are all the same pattern.
+
+---
+
+## 4. Component inventory
+
+Each component lists where it's used and the **states it must implement**. Component tests assert these states (see `ARCHITECTURE.md` §12).
+
+> Default required states for any interactive component: **default · hover · focus-visible · active/selected · disabled**. Data components add **loading · empty · error**. List below notes only the notable extras.
+
+- **CMP-01 Rail** — collapsed icon nav. Extra states: active-item. Used: all workspaces.
+- **CMP-02 Side / Sidebar** — container for binder/outline/folders/file-tree. Collapsible to CMP-01 (INT-02).
+- **CMP-03 Main** — editor/canvas host; supports split-view (editor | viewer/preview).
+- **CMP-04 Inspector** — right pane; sectioned (synopsis/label/status/snapshots, or shape props). Empty state when nothing selected.
+- **CMP-05 Toolbar** — actions; the note editor uses the two-row **ribbon** variant (FR-011). Controls reflect selection state.
+- **CMP-06 Status bar** — mono metadata + durability indicator.
+- **CMP-07 Project card** (SCR-01) — title (Comfortaa), type glyph, folder/tags, updated time (mono). States: hover, selected, context-menu-open.
+- **CMP-08 Corkboard card** (SCR-10) — title, synopsis, label color, status chip. Draggable (freeform/lanes). States: dragging, drop-target.
+- **CMP-09 Status chip** (CMP used in card/inspector/lanes) — shows `status`; click cycles (INT-04). One chip component, used everywhere status appears.
+- **CMP-10 Tree node** (CMP-02 content) — disclosure, title, type icon, label dot, status dot. States: selected, drag, drop-before/into/after, rename-inline.
+- **CMP-11 Tag chip / Folder item** (SCR-01) — filter toggles. States: active-filter.
+- **CMP-12 Selection bubble** (SCR-03) — floating B/I/U/link at cursor (FR-013). States: visible/hidden, per-mark active.
+- **CMP-13 View switcher** — segmented control; used for corkboard lenses (⊞/✱/☰), snapshots (▤/⇄), engine chips (Typst/LaTeX, **both active**). One component, configurable; supports an optional disabled segment (generic capability, not used for the engine chips now that both ship — DR-009).
+- **CMP-14 Shape inspector** (SCR-06) — Excalidraw properties island, re-skinned 1:1 (DR-004). Appears on shape-select and tool-select (INT-07).
+- **CMP-15 Version card** (SCR-08) — timestamp (mono), label, thumbnail; selectable for compare.
+- **CMP-16 +New chooser** (SCR-02) — overlay of project-type options (note/book/typst/latex/diagram, all active). States: option hover/selected.
+- **CMP-17 PDF viewer pane** (SCR-07) — page thumbnails + highlight strip. States: loading, page-active, empty.
+- **CMP-18 Floating window** (SCR-06) — the popped-out diagram; resizable both dims; dock/float controls (INT-06). States: docked, floating, resizing.
+
+---
+
+## 5. Interaction patterns (reusable)
+
+Specified as **trigger → result**. Screens reference these instead of redefining them.
+
+- **INT-01 Select → inspect.** Select an item in `side`/`main` → its properties/preview render in the right pane. (Book inspector, shape inspector, research viewer.)
+- **INT-02 Collapse pane.** Click the `⟨`/`⟩` at a side pane's bottom corner → it collapses to a 56px `rail`; `main` re-centers. Persists per project. Reversible. (FR-021)
+- **INT-03 Zen mode.** Toggle (⛶) → chrome hides, full-screen writing, current line emphasized, rest dimmed. Esc or ⤢ exits to the prior layout. (FR-014)
+- **INT-04 Status cycle.** Click a status chip (CMP-09) → advances `todo → drafting → needs-edit → complete` (wraps), persists, and reflects everywhere the document appears (binder, inspector, all corkboard lenses). (FR-025, FR-074)
+- **INT-05 Lens swap (shared model).** Switch corkboard view (⊞ grid / ✱ freeform / ☰ lanes) → the *same* card data re-renders in the new lens; no data divergence. (FR-070/074)
+- **INT-06 Dock ⇄ float.** ⧉ → diagram pane pops to a floating, both-dims-resizable window; ⇥ → snaps back to docked. Content preserved; toolbar+inspector adapt to space. (FR-042/043)
+- **INT-07 Tool-select → defaults → draw.** Pick a tool → shape inspector shows next-shape *defaults*; set them → click canvas → shape drawn with those defaults, auto-selected for refinement. Esc → plain canvas. Mirrors Excalidraw exactly. (FR-041)
+- **INT-08 Filter.** Toggle folder/tag chips or type in search → project grid (or list) narrows; AND across folder+tags+search; clearing restores. (FR-002)
+- **INT-09 Cross-screen jump.** Selecting a binder document opens it in the editor; selecting a snapshot row jumps to history; clicking a dashboard project opens its mode. One model, many views — never disconnected mockups (`ARCHITECTURE.md` data model). (FR-003/022/081)
+
+---
+
+## 6. Screen specifications
+
+Template per screen: **Intent · Entry · Layout · Components · States · Interactions · Data (read/write) · Satisfies (FRs) · Acceptance · A11y.**
+
+### SCR-01 — Dashboard
+- **Intent:** single entry point to every document type; make papr's breadth legible.
+- **Entry:** app root `/`.
+- **Layout:** `side` (folders + tags) · `main` (project grid) · top search. ⚙ → Settings.
+- **Components:** CMP-02, CMP-07, CMP-11, CMP-05 (search), CMP-16 (+New).
+- **States:** empty (no projects → friendly prompt), populated, filtered, search-no-results.
+- **Interactions:** INT-08 (filter), INT-09 (open project), +New opens CMP-16.
+- **Data:** read `projects`, `folders`; write none until create.
+- **Satisfies:** FR-001, FR-002, FR-003, FR-004, FR-005.
+- **Acceptance:** folders/tags/search narrow the grid (AND); clicking a project routes to its mode; +New creates and routes; empty state shows when zero projects.
+- **A11y:** grid is keyboard-navigable; cards are buttons with accessible names; search is labeled.
+
+### SCR-02 — +New chooser (overlay)
+- **Intent:** choose a project type at the moment of creation.
+- **Entry:** "+New" on SCR-01.
+- **Layout:** modal overlay; options: **Plain note · Book · Typst · LaTeX · Diagram**.
+- **Components:** CMP-16.
+- **States:** option hover/selected (all five active).
+- **Interactions:** select → create `projects` record (DR-010) → route to mode.
+- **Data:** write `projects`.
+- **Satisfies:** FR-001 (+ DR-009/010).
+- **Acceptance:** all five types create+route (Typst and LaTeX both open the typeset mode with their engine); Esc/backdrop closes.
+- **A11y:** focus trapped in modal; Esc closes; options reachable by keyboard.
+
+### SCR-03 — Plain note ("the hybrid")
+- **Intent:** serve both "all tools visible" and "nothing but my words."
+- **Entry:** open a `note` project.
+- **Layout:** ribbon `toolbar` (two rows) · `side` outline · centered page in `main`. No binder.
+- **Components:** CMP-05 (ribbon), CMP-02 (outline), CMP-03, CMP-12 (selection bubble), CMP-06.
+- **States:** editing, zen (INT-03), empty doc (placeholder, not gray bars).
+- **Interactions:** INT-03 (zen), INT-09 (outline click → scroll), selection bubble on select.
+- **Data:** read/write the single `documents` record (`content` PM-JSON), debounced save (FR-031).
+- **Satisfies:** FR-010, FR-011, FR-012, FR-013, FR-014, FR-030, FR-031, FR-033.
+- **Acceptance:** ribbon controls reflect+apply; outline tracks headings live; bubble applies marks; zen toggles and Esc-exits; word count live.
+- **A11y:** ribbon buttons labeled + toggle-state exposed; zen reachable and reversible by keyboard; bubble operable without mouse.
+
+### SCR-04 — Book workspace
+- **Intent:** dial in exactly the scaffolding a task needs (outline / draft / revise).
+- **Entry:** open a `book` project.
+- **Layout:** `side` binder (tree) · `main` editor · `inspector` (synopsis/label/status/snapshots). Each side pane independently collapsible.
+- **Components:** CMP-02+CMP-10 (binder tree), CMP-03, CMP-04, CMP-09 (status chip), CMP-15 (snapshots list), CMP-05, CMP-06.
+- **States:** binder-open/collapsed, inspector-open/collapsed, both-collapsed (≈zen), active-doc selected.
+- **Interactions:** INT-02 (collapse), INT-01 (inspect active doc), INT-04 (status cycle), INT-09 (switch doc), binder drag-drop (FR-024).
+- **Data:** read/write `documents` (tree, content, synopsis, label, status); `snapshots` list.
+- **Satisfies:** FR-020–025, FR-030–033, plus block FRs via the editor.
+- **Acceptance:** panes collapse independently and persist; switching docs flushes save and updates title/word-count/status; status cycles + reflects in corkboard; drag-drop reorders/nests and persists.
+- **A11y:** tree has roving tabindex + arrow-key nav; drag-drop has a keyboard alternative; collapse controls labeled.
+
+### SCR-05 — Typeset project (Typst & LaTeX)
+- **Intent:** one project UX, two engines (DR-005/009); the active engine is the only intended difference. Writing/preview/errors are engine-agnostic.
+- **Entry:** open a `typst` or `latex` project (or +New → Typst / LaTeX).
+- **Layout:** `side` file tree · `main` source editor · split preview. Engine chips (CMP-13) in toolbar.
+- **Components:** CMP-02 (file tree), CMP-03 (CodeMirror source + preview), CMP-13 (engine chips, both active), CMP-05, CMP-06.
+- **States:** compiling (Typst: instant shimmer; LaTeX: "Compiling… pass n"), compiled, error (readable, package-named where relevant), **first-LaTeX-use download** ("Downloading LaTeX core ~XX MB, one time"), **fetching long-tail package** ("Fetching `tikz`… needs network"), **offline-missing-package** (named error + "retry when online").
+- **Interactions:** edit → debounced compile (Typst ~300ms; LaTeX longer, multi-pass) via the active engine behind `CompilerEngine` (FR-051/055); file-tree ops; engine chip swap (Typst ⇄ LaTeX, both active; FR-054).
+- **Data:** read/write `documents` of type `typeset-file` (UTF-8 source; `engine` ∈ typst|latex); virtual FS in the Worker; LaTeX packages via the OPFS `texCache` (read-only here, populated by the resolver; DR-011).
+- **Satisfies:** FR-050, FR-051, FR-052, FR-053, FR-054, FR-055, FR-056, FR-057, FR-058.
+- **Acceptance:** valid edits update preview ≤ debounce+compile; errors surface without crashing preview; multi-file includes resolve; PDF export has selectable text; **both engine chips are active and switch the engine**; a core-only LaTeX doc compiles offline; an uncached long-tail package shows the fetching/needs-network state online and a named diagnostic offline.
+- **A11y:** editor is a labeled text region; compile + package errors announced via a live region; chips are a labeled radiogroup; the one-time download and per-package fetch states are announced politely, not silently.
+
+### SCR-06 — Diagram (standalone + embedded) — *most complex*
+- **Intent:** diagramming is secondary to writing — chrome around the document, never a context switch. Re-skin Excalidraw 1:1; don't rebuild (DR-004).
+- **Entry:** `diagram` project (standalone) **or** Insert → diagram inside a doc (embedded).
+- **Layout (standalone):** full canvas in `main`; CMP-14 shape inspector docks contextually. **Layout (embedded):** draw-alongside pane beside the document; ⧉ pops to CMP-18 floating window; ⇥ docks.
+- **Components:** CMP-03 (canvas), CMP-14 (shape inspector), CMP-18 (floating window), CMP-05 (Excalidraw toolbar).
+- **States:** plain canvas, tool-selected (defaults shown), shape-selected, docked, floating, resizing.
+- **Interactions:** INT-07 (tool→defaults→draw; Esc→plain), INT-06 (dock⇄float), insert → `excalidrawEmbed` node (FR-044).
+- **Data:** scene → OPFS via `diagram-repo`; `diagrams` record (`sceneRef`+`thumbnail`); embed node references id.
+- **Satisfies:** FR-040–045.
+- **Acceptance:** inspector appears on both shape-select and tool-select; Esc returns to plain canvas; dock⇄float preserves content; embed renders inline SVG thumbnail + double-click edits; scene reloads faithfully.
+- **A11y:** inherits Excalidraw's a11y; papr chrome (dock/float, insert) is keyboard-operable and labeled.
+
+### SCR-07 — Research split
+- **Intent:** research open beside writing, editor never moves.
+- **Entry:** select a source in the Research folder of a book binder.
+- **Layout:** `side` binder (Research folder) · `main` editor (fixed) · right viewer pane.
+- **Components:** CMP-02 (binder), CMP-17 (PDF viewer), CMP-03.
+- **States:** viewer loading/loaded/empty; per source kind (PDF thumbnails+highlight / web reader / image preview).
+- **Interactions:** INT-01 (select source → dock viewer); import source → OPFS.
+- **Data:** read/write `assets` (kind, blobRef→OPFS).
+- **Satisfies:** FR-090, FR-091, FR-092.
+- **Acceptance:** selecting a source docks the correct viewer; the editor pane does not move; re-opened sources render without re-import.
+- **A11y:** viewer controls labeled; PDF thumbnails keyboard-navigable.
+
+### SCR-08 — Snapshots
+- **Intent:** two mental models — compare-two vs scrub-history — over the same versions.
+- **Entry:** inspector (book) → Snapshots; or take-snapshot action.
+- **Layout:** `inspector` list + a `▤ diff / ⇄ timeline` switcher (CMP-13) in `main`/inspector.
+- **Components:** CMP-13 (switcher), CMP-15 (version cards), diff view, timeline filmstrip.
+- **States:** diff (side-by-side added/removed), timeline (filmstrip), version-selected.
+- **Interactions:** take snapshot (FR-080); select version + compare → diff preloaded (FR-081); revert + auto-safety-snapshot (FR-082).
+- **Data:** read/write `snapshots`; revert writes `documents.content`.
+- **Satisfies:** FR-080, FR-081, FR-082.
+- **Acceptance:** snapshot captures full content; switcher toggles views; compare preloads diff; revert restores content and creates a labeled pre-revert snapshot.
+- **A11y:** diff regions labeled (added/removed); timeline is keyboard-scrubbable.
+
+### SCR-09 — Settings
+- **Intent:** discoverable (nav), fast (search), consequential (preview-on-change).
+- **Entry:** ⚙ from anywhere.
+- **Layout:** `side` nav · `main` form spine · global search · live preview appearing **only on change**.
+- **Components:** CMP-02 (nav), form controls, search, live-preview sample.
+- **States:** section-selected, search-results, preview-visible (only after a change), dirty/saved.
+- **Interactions:** search across all sections; change theme/accent/font-size/line-height/width → live sample updates.
+- **Data:** read/write `settings`.
+- **Satisfies:** FR-120, FR-121, FR-122.
+- **Acceptance:** search finds settings across sections; preview appears only after a change and reflects it; theme/typography persist across reload; vim toggle persists.
+- **A11y:** form controls labeled + grouped; search labeled; preview changes announced politely.
+
+### SCR-10 — Corkboard
+- **Intent:** three genuine lenses (order / relationships / progress) over one shared deck — not three mockups.
+- **Entry:** book workspace → corkboard mode toggle.
+- **Layout:** `main` grid; `⊞ grid / ✱ freeform / ☰ lanes` switcher (CMP-13).
+- **Components:** CMP-08 (cards), CMP-13 (lens switcher), CMP-09 (status chip), connectors (freeform), lanes.
+- **States:** per-lens layouts; card dragging; drop-target; status per card.
+- **Interactions:** INT-05 (lens swap, shared model), INT-04 (status), drag in freeform (connectors follow), `‹ ›` in lanes (FR-073).
+- **Data:** read/write `documents` (order, status, freeform position in `metadata`).
+- **Satisfies:** FR-070, FR-071, FR-072, FR-073, FR-074.
+- **Acceptance:** all three lenses render the same cards; add in grid → present in all; status change in lanes → grid+freeform agree without reload; freeform positions persist.
+- **A11y:** cards are focusable with accessible names; lane moves and status cycle have keyboard equivalents.
+
+---
+
+## 7. Accessibility baseline (NFR-04)
+
+Applies to every screen/component:
+- **Keyboard:** all interactive elements reachable and operable; logical tab order; tree uses roving tabindex + arrow keys; modals trap focus and close on Esc; drag-drop has a keyboard alternative.
+- **Focus:** visible focus ring using `--accent-soft`; never remove outlines without a replacement.
+- **Contrast:** text meets WCAG AA against its background token; status colors are not the *only* signal (pair with text/label).
+- **Semantics:** buttons are buttons, headings are headings; icon-only controls have `aria-label`; toggle controls expose pressed/selected state.
+- **Live regions:** compile errors (SCR-05), durability changes, and async results announce politely.
+- **Motion:** honour `prefers-reduced-motion`.
+
+---
+
+## 8. Change log & rationale
+
+| # | Change | Rationale |
+|---|---|---|
+| 4.1 | Kit + shell + 9 screens × 4 variations | Establish IA, explore broadly |
+| 4.2 | Font → Comfortaa app-wide | User request; mono kept for code/data |
+| 4.3 | App icon wired in | Stacked-square "p", transparent knockout |
+| 4.4 | First standalone export | Single offline file + thumbnail splash |
+| 4.5 | v2 restructure (forked) | Dashboard→A · Typst→B · Settings→A+search+conditional preview · Snapshots→A&B switcher · Research→C+PDF viewer; added interactivity |
+| 4.6 | Plain note hybrid + Book collapsible 3-pane | The intended "ultimate" forms |
+| 4.7 | Diagram reworked | Chooser, LaTeX engine, contextual inspector, dock⇄float embed |
+| 4.8 | Diagram tool-mode | Inspector opens on tool-select (defaults) → click-to-draw |
+| 4.9 | Corkboard finalized | Three lenses over one shared model |
+| **5.0** | **SDD pass** | Added durable/skin split (§1), canonical tokens (§2), component states (§4), interaction patterns (§5), per-screen specs with FR traceability + acceptance + a11y (§6–7). Reconciled with `ARCHITECTURE.md` DR-010 (project types→modes) |
+| **5.1** | **Dual typesetting engines finalized** | DR-009 decided: ship **both Typst and LaTeX** in v1, user-selectable. SCR-05 generalized to a two-engine typeset mode with first-use download / fetching-package / offline-missing states; LaTeX chip now active (CMP-13); +New chooser enables LaTeX (CMP-16, SCR-02). Aligns with new DR-005/DR-011 and FR-054–058 |
+
+---
+
+## 9. Principles to carry into development
+
+1. **One visual grammar across every document type** — the four pane types + select→inspect (NFR-05).
+2. **Writing is primary; everything else is chrome** — diagrams/research/planning dock beside or collapse away (INT-02/06).
+3. **Local-first & private** — surface "saved locally ✓"; no cloud/account UI (FR-113).
+4. **Reuse upstream where embedded** — Excalidraw re-skin, don't rebuild (DR-004).
+5. **Restraint** — one accent, no gradients, no decorative stats/icons, no filler. Every element earns its place.
+6. **Toggleable density** — the same screen flexes full-chrome ⇄ zen via collapse/zen, not separate modes.
+
+---
+
+## 10. Open / next steps
+
+- **Visual-design pass:** finalize production palette beyond the paper defaults, the type scale (`--fs-*`), spacing, elevation (`--shadow-*`), and component visual states — replacing the wireframe skin while preserving §1 durable structure.
+- **Push one screen to hi-fi** (SCR-04 book workspace is the richest test) to validate the token system end-to-end.
+- **Specify the LaTeX engine states visually** in the hi-fi pass — the first-use download, fetching-package, and offline-missing states in SCR-05 need real visual treatment (DR-009/DR-011).
+
+*This document specifies look & behaviour. Behaviour contracts (FRs) and data live in `ARCHITECTURE.md`; agent rules in `CLAUDE.md`. Change a screen/component/pattern here and cite affected FRs.*

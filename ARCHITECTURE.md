@@ -1,0 +1,431 @@
+# papr — Architecture Reference & Functional Specification
+
+> **Audience:** the papr team, contributors, and AI coding agents (Claude Code) doing spec-driven development.
+> **Purpose:** the single technical source of truth for *what* papr must do and *how* it is built. It pairs with `Design.md` (the UI/UX spec — *how it looks and behaves*) and `CLAUDE.md` (terse agent rules). The interactive wireframe (`papr wireframes v2 (standalone).html`) is the visual reference that `Design.md` specifies in words.
+> **How the docs relate:**
+> - **This file owns:** Functional Requirements (`FR-###`), Non-Functional Requirements (`NFR-##`), Decision Records (`DR-###`), the data model, module boundaries, and the traceability matrix.
+> - **`Design.md` owns:** Screens (`SCR-##`), Components (`CMP-##`), Interaction patterns (`INT-##`), and design tokens.
+> - IDs are stable and cross-referenced. A task, branch, commit, test, or PR should cite the IDs it implements (e.g. `feat: book inspector status cycle (FR-025, SCR-04, INT-04)`).
+> - When a decision changes, update this file **and** `CLAUDE.md` in the same change.
+>
+> **Status:** living spec, iteration v4 (SDD-ready; dual typesetting engines finalized). Last updated 2026-06-20.
+
+---
+
+## 0. Using this spec for spec-driven development
+
+The loop for any unit of work:
+
+1. **Pick a requirement** — an `FR-###` (or a whole `SCR-##` screen, which lists the FRs it needs).
+2. **Read its context** — the FR's acceptance criteria + linked `DR`s, its **data contract** (§5), and its **design spec** in `Design.md` (the `SCR`/`CMP`/`INT` it references).
+3. **Implement** in the module(s) named in the traceability matrix (§13). Respect module boundaries (§7) and `CLAUDE.md` rules.
+4. **Verify** against the acceptance criteria with tests (§12).
+5. **Check the Definition of Done** (below).
+
+**Definition of Done (per FR):**
+- [ ] Behaviour matches the FR's acceptance criteria.
+- [ ] UI matches the referenced `SCR`/`CMP`/`INT` in `Design.md` (production styling, not the wireframe sketch skin).
+- [ ] Implemented in the module(s) per §13; no storage calls outside `persistence/` repositories.
+- [ ] Heavy deps lazy-loaded (§8) if applicable.
+- [ ] Content persists and survives a save → reload round-trip.
+- [ ] Unit test(s) for logic; an e2e test if it's a user-visible flow.
+- [ ] `bun run check` and `bun run lint` pass.
+
+Acceptance criteria use a compact **Given / When / Then** or checklist form. They are the contract: if the criteria pass, the FR is done.
+
+---
+
+## 1. What papr Is
+
+papr is a local-first, browser-based writing studio. It unifies what normally takes five tools — quick notes, long-form books, typeset documents (Typst/LaTeX), diagrams, and the research & planning scaffolding around serious writing — under one visual grammar. Everything stays on the user's machine; no account, no backend in the MVP.
+
+It combines:
+1. A friction-free **rich-text editor** (Google-Docs-like ease, no Markdown syntax barrier).
+2. A **project binder** (Scrivener-like) — chapters, scenes, research, notes — with a corkboard planner, snapshots, and metadata.
+3. An integrated **visual + scientific toolset** — embedded Excalidraw diagramming, math input, and in-browser **typesetting with both Typst and LaTeX** engines, user-selectable per project.
+
+---
+
+## 2. Architectural Principles
+
+Commitments, not preferences. A change that violates one needs a new Decision Record.
+
+- **Local-first and client-only (MVP).** All computation happens in the browser; the network only fetches the app shell.
+- **The user owns their data, durably.** Durable storage, real files the user controls, first-class export-to-disk (§6). Surface "saved locally ✓"; never show cloud/account UI (FR-113).
+- **Offline by default.** A service worker caches the whole app.
+- **Progressive complexity.** Open a note and type; power features surface only when sought.
+- **One visual grammar.** Four recurring pane types (rail / side / main / inspector) and a single "select a thing → edit it on the right" pattern across every document type (NFR-05, `Design.md` §6). Writing is primary; diagrams/research/planning are chrome that dock beside or collapse away — never a forced context switch.
+- **Lean shell, heavy parts on demand.** The shell stays small; large dependencies load lazily (§8).
+- **Don't foreclose collaboration.** Single-user MVP, but the document model and persistence boundary keep a sync layer cheap to add (DR-008).
+
+---
+
+## 3. System Overview
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│                          Browser (PWA)                            │
+│   ┌──────────────┐   ┌────────────────────────┐  ┌────────────┐   │
+│   │  App Shell   │   │      Editor Core        │  │ Inspector  │   │
+│   │ (SvelteKit)  │◄─►│  TipTap v3 / ProseMirror │◄►│ metadata,  │   │
+│   │ rail/side/   │   │  + custom node types     │  │ snapshots  │   │
+│   │ toolbar/bar  │   │  (math, code, diagram)   │  │            │   │
+│   └──────┬───────┘   └───────────┬──────────────┘  └────────────┘   │
+│          │              ┌────────┴─────────┐                        │
+│          │              │ Lazy modules:     │                        │
+│          │              │ • Excalidraw(React)│                        │
+│          │              │ • MathLive/KaTeX   │                        │
+│          │              │ • CodeMirror 6     │                        │
+│          │              │ • Typeset mode ────┼─► Workers: typst-worker │
+│          │              │   (Typst + LaTeX)   │   + latex-worker (WASM) │
+│          │              │ • pdf.js           │                        │
+│          │              └────────────────────┘                        │
+│   ┌──────┴──────────────── Persistence (repositories only) ──────┐   │
+│   │  Dexie/IndexedDB → records · OPFS → blobs + TeX cache · FSA   │   │
+│   │  + navigator.storage.persist()                                │   │
+│   └───────────────────────────────────────────────────────────────┘  │
+│   Workers: typst-worker · latex-worker · export-worker             │
+│   Service Worker: app cache + /papr-tex/ LaTeX package resolver    │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+Workspace = collapsible **rail** + **side** (binder/outline/folders) + **main** (editor/canvas, split-view capable) + optional **inspector**, with **toolbar** on top and **status bar** (mono metadata + durability indicator) at the bottom. `main` runs one of several modes per project type (DR-010).
+
+---
+
+## 4. Decision Records
+
+Each record: the decision, why, what was rejected. Revisit before diverging.
+
+### DR-001 — Framework: SvelteKit (static) with a contained React boundary
+**Decision.** SvelteKit 2 / Svelte 5, `adapter-static`. React + ReactDOM allowed **only** inside the lazy-loaded Excalidraw panel (Svelte wrapper via `createRoot`).
+**Why.** The shell is most of the code and stays small in Svelte; static build deploys anywhere and can wrap in Tauri/Electron later unchanged.
+**Trade-off.** Excalidraw, much of the TipTap example ecosystem, and dnd-kit are React-native; we ship React for diagrams regardless. Accepted — React loads lazily, quarantined to one panel, **never in the main bundle**.
+**Rejected.** Full React/Next.js (heavier baseline for the 90% that isn't the canvas).
+
+### DR-002 — Editor engine: TipTap v3 (ProseMirror)
+**Decision.** TipTap v3; all document content is **ProseMirror JSON**.
+**Why.** Schema-driven, extensible custom nodes (math/code/diagram), native Markdown (`renderMarkdown`/`parseMarkdown`), DOM-less HTML/MD rendering (Worker export), Decorations + Migrations APIs, first-class Yjs.
+**Rejected.** Lexical, Slate, Quill. CodeMirror is used *inside* a node, never as the main editor.
+
+### DR-003 — Persistence: layered, not IndexedDB-only
+**Decision.** Dexie/IndexedDB (records) + OPFS (large blobs) + File System Access (real `.zip`), behind repositories; `navigator.storage.persist()` for durability.
+**Why.** IndexedDB alone can be evicted under storage pressure — unacceptable for a thesis. OPFS suits blobs; FSA gives users real files.
+**Rejected.** IndexedDB-only (data loss); server datastore (violates client-only).
+
+### DR-004 — Diagramming: the Excalidraw package, not a fork, not from scratch
+**Decision.** Depend on `@excalidraw/excalidraw`; customize via its public API (`UIOptions`, `theme`, custom menu items, scene get/set). Lazy-load. **Mirror upstream UX as closely as possible** (`Design.md` SCR-06): re-skin, don't rebuild.
+**Why.** Years of MIT-licensed polish; forking is a permanent merge tax; rebuilding is a multi-month detour for an inferior result.
+**Rejected.** Fork-and-modify; build-from-scratch. Reconsider a fork only if the API genuinely can't express a need, post-MVP.
+
+### DR-005 — Typesetting is its own mode: two engines behind one `CompilerEngine`, compiled in Workers
+**Decision.** Typesetting (Typst **and** LaTeX) is a distinct mode (a small in-browser typeset IDE), not blended into rich text. Both engines implement a single `CompilerEngine` interface so the mode's editor, file tree, preview, and error panel are engine-agnostic; only the engine module differs.
+- `CompilerEngine`: `compile(entry, vfs) → { svg?, pdf?, errors[] }`.
+- **Typst** → `typst.ts` (WASM) in `typst-worker`; SVG preview, native PDF; ~0.3s compile; pin a known-good version (lags upstream Typst, pins compiler versions, so updates are deliberate).
+- **LaTeX** → SwiftLaTeX/BusyTeX (WASM) in `latex-worker`; multi-pass compile (seconds); native PDF; package resolution per DR-011.
+**Why.** A multi-file project with live preview is effectively a second product; isolate it. Workers keep the main thread responsive. One interface keeps "two engines" a contained addition, not a doubled UI.
+**Rejected.** Server-side compilation (violates client-only); blending typesetting into the rich-text editor (conflates editing paradigms); two parallel, divergent mode implementations.
+
+### DR-006 — Math: keep LaTeX and Typst worlds separate
+**Decision.** Rich-text docs use MathLive (LaTeX) + KaTeX render. Typst docs use Typst's native math. **No LaTeX↔Typst transpiler.**
+**Why.** Grammars align only for trivial expressions; a transpiler is a perpetual bug source.
+
+### DR-007 — Export quality: paged.js / native Typst, not rasterization
+**Decision.** Rich-text PDF via **paged.js** + browser print (selectable text). Typst PDF native. MD/HTML via TipTap v3 renderers.
+**Why.** PDF quality *is* the product for a writing tool. `html2canvas`/`jspdf` produce image-based, non-selectable PDFs — last resort only, for diagram-only pages.
+
+### DR-008 — Collaboration deferred but not foreclosed
+**Decision.** Single-user MVP with plain ProseMirror JSON; the repository boundary + TipTap keep a CRDT path open. If pursued: Yjs + `y-prosemirror` + `y-indexeddb` (or evaluate Loro), server = Hocuspocus (runs on Bun).
+**Action.** A throwaway Yjs-backed TipTap spike in week 0 decides adopt-now vs defer.
+
+### DR-009 — Ship both Typst and LaTeX in v1, user-selectable  *(decided)*
+**Context.** The wireframe (SCR-05) shows engine chips swapping **Typst** and **LaTeX** in one project view. An earlier draft proposed shipping LaTeX disabled to avoid in-browser-LaTeX weight.
+**Decision.** Ship **both engines working in v1**. The user chooses the engine per typeset project; both chips are active (SCR-05). Implemented behind the single `CompilerEngine` interface (DR-005), with LaTeX packages resolved by the hybrid strategy (DR-011).
+**Why.** Lazy-loading already contains the cost — a Typst-only user never downloads the LaTeX engine, and vice versa, so shipping both does not bloat the base app; the weight is paid only by the user who opens a LaTeX project. In-browser LaTeX is a proven 2026 pattern (SwiftLaTeX/BusyTeX, as shipped by editors like TeXlyre). The remaining concern — packages — is handled by DR-011.
+**Fallback (only if launch is at risk).** If LaTeX integration threatens the launch date, ship the LaTeX chip disabled ("coming soon") and finish it post-MVP — a clean degradation, not a redesign, since the UI and `CompilerEngine` seam already exist.
+**Rejected.** LaTeX-as-permanently-post-MVP (the product story wants both); server-side LaTeX (violates client-only).
+
+### DR-011 — LaTeX package strategy: hybrid (bundled core + fetch-and-cache to OPFS)  *(decided)*
+**Context.** LaTeX is not self-contained: a document pulls packages/fonts from a TeX distribution. In-browser engines resolve missing files by fetching from a TeX Live server (SwiftLaTeX exposes `setTexliveEndpoint()`); bundling all of TeX Live (GBs) is infeasible. Three strategies were weighed: pre-bundle-everything (huge one-time download, fully offline), pure on-demand (smallest, always needs network), and hybrid.
+**Decision.** **Hybrid.** A curated **core package set** ships and unpacks to OPFS on first LaTeX use (fully offline for the common case); anything beyond it is **fetched on demand from a configurable TeX Live server and cached (write-through) to OPFS**, so each package is downloaded at most once. Resolution order on an engine file-not-found (kpathsea) miss: **(1) bundled core in OPFS → (2) OPFS fetch-cache → (3) remote on-demand server → (4) offline-miss: structured "package `X` unavailable offline" diagnostic.** Transitive dependencies resolve automatically because each miss re-enters the loop.
+**Mechanism.** Point `setTexliveEndpoint()` at a virtual URL (`/papr-tex/`) handled by a **Service Worker route** that runs the tiered resolver; the LaTeX engine stays unmodified (no fork). Remote tier defaults to a community/SwiftLaTeX TeX Live on-demand server and is **configurable in settings** (self-hosters can point at their own).
+**Why.** Cost is asymmetric in the user's favor: the common case is offline and fast; the long tail still resolves online and is paid once. Pre-bundling taxes every user; pure on-demand taxes every document.
+**Honest asterisk.** papr itself stays backendless; the LaTeX *long tail* depends on some package server (Typst is unaffected and fully local). The UI must show the one networked moment ("Fetching `tikz`… (needs network)") and never misrepresent the local-first promise — *documents* are always fully local; only *package resolution* may touch the network.
+**Caveats recorded.** Verify the SwiftLaTeX/BusyTeX engine WASM license before redistribution (engine licenses can be GPL/AGPL-family; TeX *packages* are freely redistributable). Default to XeTeX (UTF-8/OpenType); note SwiftLaTeX's XeTeX omits the full ICU dataset, so non-English linebreaking can differ; offer PdfTeX as a lighter English-first path.
+**Rejected.** Pre-bundle-everything-common (download weight, no long tail); pure on-demand (every document needs network).
+
+### DR-010 — Project types map to workspace modes  *(reconciliation)*
+**Context.** The dashboard "+New" chooser (SCR-02) offers **Plain note · Book · Typst · LaTeX · Diagram** — so Typst, LaTeX, and standalone Diagram are *project types*, but the earlier data model only had `note | book`.
+**Decision.** `projects.type` = `'note' | 'book' | 'typst' | 'latex' | 'diagram'`. Each type opens a corresponding **mode** in `main`:
+
+| Project type | Mode (main) | Binder? | Primary spec |
+|---|---|---|---|
+| `note` | rich-text editor (single doc) | no | SCR-03 |
+| `book` | rich-text editor + binder + corkboard + snapshots | yes | SCR-04, SCR-10, SCR-08 |
+| `typst` | typeset IDE, Typst engine (multi-file, preview) | yes (file tree) | SCR-05 |
+| `latex` | typeset IDE, LaTeX engine (multi-file, preview) | yes (file tree) | SCR-05 |
+| `diagram` | Excalidraw canvas (standalone) | no | SCR-06 |
+
+`typst` and `latex` share one typeset mode (SCR-05) parameterized by engine (DR-005); the project type fixes which engine the chips default to.
+**Why.** Aligns the data model with the designed entry points; keeps one routing concept (`/project/[id]` dispatches on `type`).
+
+---
+
+## 5. Data Model & Data Contracts
+
+Structured records in IndexedDB (Dexie); large binaries in OPFS, referenced by key.
+
+```
+projects   (id, name, type['note'|'book'|'typst'|'latex'|'diagram'], folderId, tags[],
+            createdAt, updatedAt, metadata)
+documents  (id, projectId, parentId, order, title, type['chapter'|'scene'|'note'|
+            'research'|'folder'|'typeset-file'], engine?['typst'|'latex'], content,
+            synopsis, label, status)
+diagrams   (id, ownerRef, sceneRef, thumbnail)        // sceneRef, thumbnail → OPFS
+assets     (id, projectId, kind['pdf'|'image'|'web'], blobRef, filename, meta)  // blobRef → OPFS
+snapshots  (id, documentId, content, createdAt, label)
+folders    (id, name, order)
+texCache   (path, tlVersion, size, fetchedAt, origin['bundle'|'fetch'])  // blob → OPFS; APP-GLOBAL
+settings   (key, value)
+```
+
+Rules:
+- `content` is **ProseMirror JSON** (rich-text docs) or **UTF-8 source** (typeset files: `.typ` / `.tex`). Never HTML.
+- `parentId` builds the binder tree; `null` = root. `order` sorts siblings.
+- `status` ∈ `todo | drafting | needs-edit | complete` (the cycle in FR-025). `label` is a user-defined colored tag.
+- `documents.engine` is set on `typeset-file` records (`typst` or `latex`); ignored otherwise.
+- `diagrams.ownerRef` = a standalone diagram project id **or** an `excalidrawEmbed` node id inside a document.
+- `texCache` is **app-global** (shared across all LaTeX projects), keyed by `path` + `tlVersion`; blobs live in OPFS under `texlive/<tlVersion>/<path>` (DR-011). Not per-project — distinct from `assets`.
+- Large binaries (scenes, PDFs, images, thumbnails, TeX packages) live in **OPFS**; records hold only keys.
+- Schema evolution: TipTap Migrations API (content) + Dexie versioned migrations (records).
+
+Per-capability data contracts (what reads/writes which tables) are summarized in the traceability matrix (§13).
+
+---
+
+## 6. Persistence & Durability
+
+All storage flows through `src/lib/persistence/`. **No other code touches Dexie/OPFS/FSA directly.**
+- `db.ts` — Dexie schema + versioned migrations.
+- `opfs.ts` — large-blob read/write/delete.
+- `fsa.ts` — project ⇄ `.zip` on disk via File System Access (with `<a download>` fallback).
+- `persist.ts` — `navigator.storage.persist()` + durability status for the UI.
+- `*-repo.ts` — `project-repo`, `document-repo`, `snapshot-repo`, `asset-repo`, `diagram-repo`, `folder-repo`, `tex-cache-repo` (app-global LaTeX package cache, DR-011).
+- `export.ts` — orchestrates exports, delegating heavy work to `export-worker`.
+
+Rule of thumb: structured + frequently-mutated → Dexie; large + binary → OPFS; user backup/portability → FSA `.zip`.
+
+---
+
+## 7. Module Responsibilities
+
+```
+src/lib/
+  editor/        TipTap v3 config, toolbar, ribbon, selection bubble, outline,
+                 zen mode, custom nodes (math-block, code-block, diagram), export/
+  binder/        Tree sidebar (drag-drop, context menu); file tree for typeset mode
+  diagram/       Excalidraw wrapper (React-in-Svelte bridge), dock⇄float, shape inspector
+  typeset/       Typeset mode (SCR-05): engine-agnostic editor/preview/errors.
+                 engine.ts (CompilerEngine), engines/{typst,latex}-engine.ts,
+                 latex/package-resolver.ts, latex/tex-cache.ts, engine chips
+  corkboard/     Three lenses (grid/freeform/lanes) over one card model
+  snapshots/     Take/list/diff/timeline/revert
+  research/      Source binder + PDF/web/image viewer pane
+  dashboard/     Project grid, folders, tags, search, +New chooser
+  persistence/   Dexie + OPFS + FSA + persist, behind repositories (§6)
+  settings/      Nav + form + search + live preview; theme/keybindings/prefs
+  shared/        Types (branded IDs), utils, constants, design tokens
+src/routes/      / (dashboard) and /project/[id] (dispatches mode by type); client-only
+src/workers/     typst-worker (Typst compile) · latex-worker (SwiftLaTeX/BusyTeX compile)
+                 · export-worker (DOM-less render + PDF)
+src/service-worker/  papr-tex route (`/papr-tex/` → LaTeX package resolver, DR-011)
+scripts/         build-tex-core.ts (produces the bundled LaTeX core pack, DR-011)
+```
+
+Boundaries that matter: editor never calls persistence APIs (uses repos); heavy modules are lazy (§8); typesetting is isolated to `typeset/` + a thin inline `typst-block`; both engines sit behind the one `CompilerEngine` interface (DR-005).
+
+---
+
+## 8. Cross-Cutting Concerns
+
+- **Lazy loading (mandatory).** Dynamic `import()` with a loading shimmer for: `@excalidraw/excalidraw` (+React), `typst.ts`, the **SwiftLaTeX/BusyTeX LaTeX engine** (+ its first-use core package pack), `pdfjs-dist`, `mathlive`, `paged.js`, `docx`, CodeMirror language packs. A Typst-only user never downloads the LaTeX engine, and vice versa (DR-009). (NFR-01)
+- **Workers.** Typst compile, LaTeX compile, and export run off the main thread. (NFR-02)
+- **Theming.** Tailwind for layout; **CSS custom properties for color tokens** (canonical names defined in `Design.md` §Tokens), toggled via `data-theme` on `<html>`, persisted in `settings`; Excalidraw `theme` kept in sync. (FR-121)
+- **Auto-save.** Editor content debounced ~500ms via `document-repo`; Typst source compiles on ~300ms debounce; LaTeX compiles on a longer debounce (multi-pass, seconds) with a distinct progress affordance. (FR-031, FR-051, FR-055)
+- **LaTeX packages.** Resolved by the hybrid Service-Worker resolver (bundle → OPFS cache → remote), write-through cached, in-flight deduped (DR-011, FR-056).
+- **Durability.** Surface state in the status bar; handle quota errors gracefully — never fail a save silently. (NFR-03, FR-111)
+
+---
+
+## 9. Functional Requirements
+
+Each FR: a testable statement + acceptance criteria (AC). Screens/modules are in the matrix (§13). `Design.md` holds the matching `SCR`/`CMP`/`INT`.
+
+### A — Dashboard & Projects
+- **FR-001 Create project.** The "+New" chooser offers note / book / typst / latex / diagram (all active; DR-009). *AC:* selecting a type creates a `projects` record with that `type` and routes to its mode (DR-010); the new project appears in the grid.
+- **FR-002 Browse & filter.** Dashboard shows a project grid; folders and tag chips filter it; search narrows by title. *AC:* selecting a folder shows only its projects; tag chips AND-filter; search is case-insensitive substring on title; clearing filters restores all.
+- **FR-003 Open project.** Clicking a project opens the correct mode for its `type`. *AC:* a `book` opens SCR-04, a `typst` opens SCR-05, etc.
+- **FR-004 Project CRUD.** Rename, duplicate, delete (delete confirms). *AC:* rename persists and updates the grid; duplicate deep-copies documents + referenced OPFS blobs; delete removes records and orphaned blobs after confirmation.
+- **FR-005 Organize.** Assign a project to a folder and to tags. *AC:* assignments persist and immediately affect filtering (FR-002).
+
+### B — Plain Note (SCR-03)
+- **FR-010 Single-document editor.** A `note` project is one continuous, centered page with no binder.
+- **FR-011 Ribbon toolbar.** Full formatting controls always visible (two-row ribbon). *AC:* every control reflects the current selection's state and applies on click.
+- **FR-012 Outline.** A sidebar auto-built from headings; clicking an entry scrolls to it. *AC:* adding/removing/renaming a heading updates the outline live; clicking scrolls the heading into view.
+- **FR-013 Selection bubble.** Selecting text shows a floating B/I/U/link bubble at the cursor. *AC:* appears on non-empty selection, applies marks, dismisses on blur/Esc.
+- **FR-014 Zen mode.** Toggle to full-screen distraction-free writing; current line emphasized, rest dimmed; Esc or the control exits. *AC:* toggling hides chrome; Esc restores the prior layout. (INT-03)
+
+### C — Book Workspace (SCR-04)
+- **FR-020 Three-pane workspace.** Binder tree · editor · inspector.
+- **FR-021 Independent collapse.** Each side pane collapses to an icon rail independently; the editor re-centers; both collapsed ≈ in-workspace zen. *AC:* collapse state persists per project; editor width recomputes. (INT-02)
+- **FR-022 Binder switches document.** Selecting a node loads it; title, word count, and status follow the active document. *AC:* switching flushes the debounced save first so no edits are lost.
+- **FR-023 Inspector.** Shows synopsis, label, status, and snapshots for the active document. (INT-01)
+- **FR-024 Binder CRUD + reorder.** Create/rename/delete nodes; drag-drop to reorder and nest/unnest (updates `parentId`, `order`). *AC:* reorder persists; nesting changes the tree and document `parentId`.
+- **FR-025 Status cycle.** The status chip cycles `todo → drafting → needs-edit → complete` (wraps). *AC:* one click advances + persists; the new status reflects immediately in binder, inspector, and all corkboard lenses. (INT-04)
+
+### D — Editor Core (shared; SCR-03/04)
+- **FR-030 Rich text.** Headings, bold/italic/underline/strikethrough, ordered/bulleted/check lists, table, link, image, blockquote, horizontal rule, text-align, text color, undo/redo.
+- **FR-031 Persistence.** Content is ProseMirror JSON, autosaved debounced ~500ms via `document-repo`. *AC:* edits survive reload; no save bypasses the repository.
+- **FR-032 Insert blocks.** Insert math, code, and diagram blocks via toolbar and slash menu. *AC:* each inserts the correct custom node; round-trips through save/reload.
+- **FR-033 Live status bar.** Word count and cursor position update live (mono type).
+
+### E — Diagram (SCR-06)
+- **FR-040 Standalone canvas.** A `diagram` project is a full Excalidraw canvas, plain until acted upon.
+- **FR-041 Contextual shape inspector.** The inspector docks on **shape-select** AND on **tool-select** (showing next-shape defaults); Esc returns to the plain canvas. *AC:* pick tool → set defaults → click canvas → shape drawn with defaults and auto-selected; mirrors upstream Excalidraw. (INT-07)
+- **FR-042 Embedded draw-alongside.** Insert → diagram opens a pane beside the document. (INT-06)
+- **FR-043 Dock ⇄ float.** ⧉ pops the pane into a floating window resizable in both dimensions; ⇥ snaps it back. Toolbar + inspector work in both and adapt to space. *AC:* state toggles both ways; canvas content preserved across the switch. (INT-06)
+- **FR-044 Embed node.** Inserting places an `excalidrawEmbed` node rendering an inline SVG thumbnail; double-click re-opens the editor. *AC:* thumbnail updates on edit; node round-trips.
+- **FR-045 Scene persistence.** Scenes persist to OPFS via `diagram-repo`; a `diagrams` record holds `sceneRef` + `thumbnail`. *AC:* scene reloads byte-faithfully.
+
+### F — Typesetting: Typst & LaTeX (SCR-05)
+- **FR-050 Typeset project.** Multi-file tree · source editor · live preview, for both engines behind one `CompilerEngine` (DR-005).
+- **FR-051 Worker compile.** Typst compiles in `typst-worker`, debounced ~300ms; errors surface; a shimmer shows during compile. *AC:* a syntax error shows a readable message and does not crash the preview; a valid edit updates the preview.
+- **FR-052 Multi-file.** Virtual FS supports cross-file includes (`#include`/`#import` for Typst; `\input`/`\include` for LaTeX). *AC:* including another file resolves in compilation.
+- **FR-053 PDF export.** Native typeset PDF from whichever engine is active. *AC:* exported PDF has selectable text.
+- **FR-054 Engine chips.** Chips present **Typst and LaTeX, both active and user-selectable** (DR-009); the chip switches the active `CompilerEngine` and file conventions. *AC:* selecting Typst compiles via typst.ts; selecting LaTeX compiles via the LaTeX engine; the active engine persists on the project; previews and errors come from the selected engine.
+- **FR-055 LaTeX engine.** LaTeX compiles via SwiftLaTeX/BusyTeX (WASM) in `latex-worker`, behind `CompilerEngine`; multi-pass; native PDF. The engine + its core package pack are lazy-loaded on first LaTeX use (DR-009). *AC:* a core-only `.tex` document compiles to a PDF with selectable text; compile progress is shown ("Compiling… pass n").
+- **FR-056 Hybrid package resolver.** On an engine file-not-found (kpathsea) miss, resolve in order: bundled core (OPFS) → OPFS fetch-cache → remote on-demand server → offline-miss diagnostic. Resolution runs in the `/papr-tex/` Service Worker route (`setTexliveEndpoint('/papr-tex/')`); newly fetched packages write through to OPFS via `tex-cache-repo`; concurrent requests for the same path are deduped (DR-011). *AC:* a package present in core resolves with no network; a long-tail package fetches once then resolves from cache on a later compile (verified with network disabled after the first fetch); the remote endpoint is configurable in settings.
+- **FR-057 LaTeX core bundle.** A curated core package set ships and unpacks to OPFS on first LaTeX use; produced reproducibly by `scripts/build-tex-core.ts` and pinned to a TeX Live version (`tlVersion`). *AC:* after first-use download (one-time, progress shown), common documents compile fully offline.
+- **FR-058 LaTeX offline behaviour.** Core-only documents compile fully offline; a document needing an uncached long-tail package while offline fails with a structured, package-named diagnostic and a "retry when online" affordance — never a silent failure or a misrepresented "offline" claim. *AC:* offline + core-only → compiles; offline + uncached package → named error; back online → fetches, caches, compiles; offline again → now compiles from cache.
+
+### G — Math & Code Blocks
+- **FR-060 Math block.** MathLive input; KaTeX render inline (LaTeX in rich-text docs). *AC:* lazy-loads MathLive on insert; stores source; renders on blur.
+- **FR-061 Code block.** CodeMirror 6 with language select + syntax highlight; vim-mode toggle (setting). *AC:* lazy-loads the language pack; vim mode reflects the setting.
+
+### H — Corkboard (SCR-10)
+- **FR-070 One model, three lenses.** Grid, freeform, and lanes all render the **same** card data (a book's documents). (INT-05)
+- **FR-071 Grid = manuscript order.** Cards in tree order; clicking a card's chip cycles status (FR-025).
+- **FR-072 Freeform = plot board.** Drag cards freely; dashed connector lines follow to show relationships. *AC:* positions persist per project.
+- **FR-073 Lanes = progress.** `‹ ›` move a card across todo / drafting / editing / done. *AC:* moving updates the document's `status`.
+- **FR-074 Cross-lens consistency.** A mutation in any lens (status, add, reorder) reflects in all lenses and in the binder/inspector. *AC:* add a card in grid → present in freeform and lanes; change status in lanes → grid + freeform agree without reload.
+
+### I — Snapshots (SCR-08)
+- **FR-080 Take snapshot.** Save a full content copy of the active document with timestamp + optional label.
+- **FR-081 Diff + timeline.** Inspector lists snapshots; a `▤ diff / ⇄ timeline` switcher toggles a side-by-side added/removed diff and a horizontal filmstrip. *AC:* selecting a version in the timeline + "compare" opens the diff preloaded with that version.
+- **FR-082 Revert.** Revert replaces current content with a snapshot and auto-creates a safety snapshot of the pre-revert state. *AC:* content matches the chosen snapshot; a new snapshot labeled as pre-revert exists.
+
+### J — Research (SCR-07)
+- **FR-090 Source binder.** A Research folder in the binder holds PDF / web / image sources.
+- **FR-091 Docked viewer.** Selecting a source docks the right viewer (PDF → page thumbnails + highlight strip; web → reader view; image → preview); the editor does not move. (INT-01)
+- **FR-092 Source storage.** Source binaries live in OPFS via `asset-repo`. *AC:* a re-opened source renders without re-import.
+
+### K — Export
+- **FR-100 Text formats.** Export Markdown / HTML / JSON / TXT via TipTap v3 renderers (DOM-less in `export-worker`). *AC:* Markdown round-trips through `parseMarkdown`; JSON equals stored ProseMirror JSON.
+- **FR-101 Rich formats.** PDF (rich-text via paged.js; typst native), DOCX, and ZIP project backup to disk via FSA. *AC:* rich-text PDF has selectable text (DR-007); ZIP re-imports to an equivalent project.
+
+### L — Persistence & Durability (functional surface)
+- **FR-110 Repository-only storage.** All reads/writes go through `persistence/` repositories. *AC:* no `Dexie`/OPFS/FSA call exists outside `persistence/` (lint/grep check).
+- **FR-111 Durable storage.** Request `navigator.storage.persist()`; show durability state in the status bar + settings. *AC:* status reflects the actual `persisted` result.
+- **FR-112 Project import/export.** `.zip` export/import via FSA with a download fallback. (FR-101)
+- **FR-113 Local-first reassurance.** Show "saved locally ✓"; no cloud/account UI anywhere. *AC:* no sign-in/cloud affordance exists in MVP.
+
+### M — Settings & Theming (SCR-09)
+- **FR-120 Settings shell.** Nav + form spine, a global search across all sections, and a live preview that appears **only when a setting changes**. *AC:* search finds settings across sections; changing theme/accent/font-size/line-height/width updates a live sample before commit.
+- **FR-121 Theme & typography.** Light/dark + accent, font-size, line-height, page width; persisted; applied via `data-theme` + CSS tokens. *AC:* reload preserves the theme; tokens update without a full reload.
+- **FR-122 Keybindings.** Configurable shortcuts incl. a vim-mode toggle (feeds FR-061 / Typst editing).
+
+### N — PWA / Offline
+- **FR-130 Installable & offline.** Installable PWA; the full app is cached and behaves identically offline. *AC:* after first load, the app boots and all local data is available with the network disabled.
+
+---
+
+## 10. Non-Functional Requirements
+
+- **NFR-01 Lean shell / lazy heavy deps** (§8). *AC:* the initial route does not download Excalidraw/React, typst.ts, pdf.js, MathLive, paged.js, or docx.
+- **NFR-02 Off-main-thread heavy work.** Typst compile and export run in Workers; the UI stays responsive (no long main-thread blocks during compile/export).
+- **NFR-03 No silent data loss.** Persistent storage requested; quota/IO errors surfaced, never swallowed.
+- **NFR-04 Accessibility baseline.** Keyboard-navigable, visible focus, AA contrast (see `Design.md` §A11y).
+- **NFR-05 One visual grammar.** Four pane types + select→inspect pattern across all modes (`Design.md` §6).
+- **NFR-06 Editor performance.** Responsive on large documents; defer viewport virtualization until measured.
+- **NFR-07 Backendless except LaTeX long tail.** papr ships and runs with no backend papr operates. The sole network dependency is the **LaTeX package server** for uncached long-tail packages (DR-011); it is configurable, optional for core documents, and never touches Typst or rich-text work. *AC:* with the LaTeX engine unused, the app makes no non-asset network requests; LaTeX core documents compile without contacting the package server after first-use bundle download.
+
+---
+
+## 11. Conventions (human summary; agent rules live in `CLAUDE.md`)
+
+Svelte 5 runes; `{#snippet}` over `<slot>`; TypeScript strict, no `any`, branded IDs; small components (split past ~200 lines); all persistence via repositories; `crypto.randomUUID()` for IDs; English-only (no i18n at MVP); **bun** + Vite; Vitest + Playwright (+ `fake-indexeddb`); commits imperative < 72 chars **citing IDs**; branches `feat/…`, `fix/…`, `refactor/…`.
+
+---
+
+## 12. Test Strategy (tied to acceptance criteria)
+
+- **Unit (Vitest):** repository logic, status-cycle/tree operations, ProseMirror serialization, Markdown round-trips. Persistence tests use `fake-indexeddb`.
+- **Component (`@testing-library/svelte`):** the component states enumerated in `Design.md` (default/hover/active/disabled/loading/empty/error).
+- **E2E (Playwright):** each user-visible FR as a flow — e.g. FR-001 create→route, FR-024 reorder→reload, FR-074 cross-lens consistency, FR-082 revert, FR-101 export round-trip.
+- **Rule:** an FR is not Done until its acceptance criteria are covered by at least one automated test.
+
+---
+
+## 13. Traceability Matrix
+
+Capability → FRs → primary Screen(s) → owning Module(s).
+
+| Area | FRs | Screen(s) | Module(s) |
+|---|---|---|---|
+| Dashboard & projects | FR-001–005 | SCR-01, SCR-02 | `dashboard/`, `persistence/` |
+| Plain note | FR-010–014 | SCR-03 | `editor/` |
+| Book workspace | FR-020–025 | SCR-04 | `binder/`, `editor/`, `shared/` |
+| Editor core | FR-030–033 | SCR-03, SCR-04 | `editor/` |
+| Diagram | FR-040–045 | SCR-06 | `diagram/`, `editor/extensions/diagram`, `persistence/` |
+| Typesetting (Typst & LaTeX) | FR-050–058 | SCR-05 | `typeset/`, `workers/{typst,latex}-worker`, `service-worker/papr-tex`, `persistence/tex-cache-repo` |
+| Math & code | FR-060–061 | SCR-03, SCR-04 | `editor/extensions/{math,code}-block` |
+| Corkboard | FR-070–074 | SCR-10 | `corkboard/`, `binder/` |
+| Snapshots | FR-080–082 | SCR-08 | `snapshots/`, `persistence/` |
+| Research | FR-090–092 | SCR-07 | `research/`, `persistence/` |
+| Export | FR-100–101 | (all editors) | `editor/export`, `persistence/export`, `workers/export-worker` |
+| Persistence/durability | FR-110–113 | status bar (all) | `persistence/` |
+| Settings & theming | FR-120–122 | SCR-09 | `settings/`, `shared/` |
+| PWA/offline | FR-130 | — | app shell, `vite-plugin-pwa` |
+
+---
+
+## 14. Build Sequence (each phase = a set of FRs; one Claude Code session per line)
+
+**Phase 0 — Decide & spike:** DR-001 (framework), DR-008 (Yjs spike), DR-005 (Typst→SVG spike + LaTeX→PDF spike via SwiftLaTeX).
+**Phase 1 — Foundation:** scaffold; FR-110/111 (persistence + durability); workspace shell (rail/side/main/insp); FR-121 theme.
+**Phase 2 — Editor & projects:** FR-030/031/033; FR-001/002/003/004/005 (dashboard + chooser).
+**Phase 3 — Note & book:** FR-010–014 (note); FR-020–025 (book).
+**Phase 4 — Blocks:** FR-061 (code); FR-060 (math); FR-032 insert plumbing.
+**Phase 5 — Diagram:** FR-040/041 (standalone); FR-042–045 (embed + dock/float + persistence).
+**Phase 6 — Typesetting:** FR-050–053 (typeset mode, Typst engine); FR-055 (LaTeX engine in `latex-worker`); FR-056/057 (hybrid resolver + core bundle); FR-058 (offline behaviour); FR-054 (both chips active).
+**Phase 7 — Planning & history:** FR-070–074 (corkboard); FR-080–082 (snapshots).
+**Phase 8 — Research & export:** FR-090–092; FR-100/101/112.
+**Phase 9 — Settings, PWA, polish:** FR-120/122; FR-130; FR-113; NFR pass (a11y, perf, lazy-load audit, NFR-07 network audit).
+
+---
+
+## 15. Scope & Roadmap
+
+**In scope (MVP):** everything in §9 FRs and §10 NFRs — including **both Typst and LaTeX** typesetting engines, user-selectable, with the hybrid LaTeX package strategy (DR-009, DR-011).
+**Out of scope (MVP):** accounts/auth, real-time collaboration, cloud sync, comments/mentions, notifications, org workspaces (DR-008).
+**Watch-items:** LaTeX engine integration risk (if it threatens launch, fall back to a disabled chip per DR-009); LaTeX package-server dependency + bundle size (DR-011, NFR-07); typst.ts cadence vs upstream (DR-005); CRDT-from-day-one pending the Yjs spike (DR-008); large-document performance (NFR-06).
+
+---
+
+## 16. Glossary
+
+**Binder** — left-sidebar tree for book/typeset projects. **Book / Note / Typst / LaTeX / Diagram** — the five project types (DR-010). **Typeset mode** — the engine-agnostic IDE (SCR-05) shared by Typst and LaTeX projects. **`CompilerEngine`** — the one interface both typesetting engines implement (DR-005). **kpathsea** — TeX's file-lookup; its "file not found" miss drives the LaTeX package resolver (DR-011). **texCache** — app-global OPFS cache of LaTeX packages (bundle + fetched). **Corkboard** — three-lens card view over a book's documents. **Lens** — one of grid/freeform/lanes; all share one data model. **Scene** — a serialized Excalidraw drawing (OPFS). **Snapshot** — a saved full content copy for revert. **Embed node** — a custom TipTap node (diagram/math/code) inline in content. **Mode** — the `main`-pane experience selected by project type. **OPFS** — browser-local binary storage. **FSA** — File System Access API (real files). **Repository** — the only layer allowed to touch storage. **FR / NFR / DR / SCR / CMP / INT** — stable IDs for requirements / non-functional reqs / decisions / screens / components / interactions.
+
+---
+
+*This document describes decided architecture and the functional contract. Change a Decision Record or an FR by editing it here and updating `CLAUDE.md` in the same change — never diverge silently. UI specifics live in `Design.md`.*
