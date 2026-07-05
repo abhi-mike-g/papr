@@ -8,7 +8,7 @@
 > - IDs are stable and cross-referenced. A task, branch, commit, test, or PR should cite the IDs it implements (e.g. `feat: book inspector status cycle (FR-025, SCR-04, INT-04)`).
 > - When a decision changes, update this file **and** `CLAUDE.md` in the same change.
 >
-> **Status:** living spec, iteration v4 (SDD-ready; dual typesetting engines finalized). Last updated 2026-06-20.
+> **Status:** living spec, iteration v5 (Phase 0 findings applied: LaTeX engine finalized as texlyre-busytex, DR-008 decided Path A, papr licensed AGPL-3.0-or-later; see `docs/spikes/phase0-REPORT.md`). Last updated 2026-07-05.
 
 ---
 
@@ -121,8 +121,8 @@ Each record: the decision, why, what was rejected. Revisit before diverging.
 ### DR-005 — Typesetting is its own mode: two engines behind one `CompilerEngine`, compiled in Workers
 **Decision.** Typesetting (Typst **and** LaTeX) is a distinct mode (a small in-browser typeset IDE), not blended into rich text. Both engines implement a single `CompilerEngine` interface so the mode's editor, file tree, preview, and error panel are engine-agnostic; only the engine module differs.
 - `CompilerEngine`: `compile(entry, vfs) → { svg?, pdf?, errors[] }`.
-- **Typst** → `typst.ts` (WASM) in `typst-worker`; SVG preview, native PDF; ~0.3s compile; pin a known-good version (lags upstream Typst, pins compiler versions, so updates are deliberate).
-- **LaTeX** → SwiftLaTeX/BusyTeX (WASM) in `latex-worker`; multi-pass compile (seconds); native PDF; package resolution per DR-011.
+- **Typst** → `typst.ts` (WASM) in `typst-worker`; SVG preview, native PDF; pin a known-good version (lags upstream Typst, pins compiler versions, so updates are deliberate). *Spike timings:* warm compile ~15 ms median, first real compile 96 ms, PDF 45 ms; cold init ~4.3 s, dominated by fonts (self-hosted per FR-050). **Debounce: keep ~300 ms.**
+- **LaTeX** → **`texlyre-busytex`** (BusyTeX family, TeX Live 2026; WASM) in `latex-worker` — loads `busytex.wasm` (~32.5 MB) + the texlive-basic core data (~90.8 MB) on first use; native PDF; package resolution per DR-011. *Spike timings:* pdfTeX single pass ~450 ms warm; XeTeX multi-pass ~1.3 s. **Debounce: ~800–1000 ms (or compile-on-pause)** with the "Compiling… pass n" affordance.
 **Why.** A multi-file project with live preview is effectively a second product; isolate it. Workers keep the main thread responsive. One interface keeps "two engines" a contained addition, not a doubled UI.
 **Rejected.** Server-side compilation (violates client-only); blending typesetting into the rich-text editor (conflates editing paradigms); two parallel, divergent mode implementations.
 
@@ -134,24 +134,27 @@ Each record: the decision, why, what was rejected. Revisit before diverging.
 **Decision.** Rich-text PDF via **paged.js** + browser print (selectable text). Typst PDF native. MD/HTML via TipTap v3 renderers.
 **Why.** PDF quality *is* the product for a writing tool. `html2canvas`/`jspdf` produce image-based, non-selectable PDFs — last resort only, for diagram-only pages.
 
-### DR-008 — Collaboration deferred but not foreclosed
-**Decision.** Single-user MVP with plain ProseMirror JSON; the repository boundary + TipTap keep a CRDT path open. If pursued: Yjs + `y-prosemirror` + `y-indexeddb` (or evaluate Loro), server = Hocuspocus (runs on Bun).
-**Action.** A throwaway Yjs-backed TipTap spike in week 0 decides adopt-now vs defer.
+### DR-008 — Collaboration deferred but not foreclosed  *(decided — Path A, defer)*
+**Decision.** **Path A: the MVP document model stays plain ProseMirror JSON.** The Phase 0 Yjs spike (see `docs/spikes/phase0-REPORT.md`) verified the ergonomics (sync, scoped undo, y-indexeddb persistence, `getJSON()` intact) and — decisively — that later adoption is cheap: an editor-side extension swap plus a mechanical one-time storage migration (`prosemirrorJSONToYDoc`, run through the repository layer). Adopting now would overturn the §5 data contract and add ~85 KB gz to the core editor path for zero single-user benefit. If pursued post-MVP: Yjs + `y-prosemirror` + `y-indexeddb`, server = Hocuspocus (runs on Bun).
+**Guardrails (keep Path B cheap).** All content reads/writes stay behind `document-repo`; no features are built against ProseMirror history internals beyond standard undo/redo commands; document identity holds: one `documents` row = one future `Y.Doc` boundary.
 
 ### DR-009 — Ship both Typst and LaTeX in v1, user-selectable  *(decided)*
 **Context.** The wireframe (SCR-05) shows engine chips swapping **Typst** and **LaTeX** in one project view. An earlier draft proposed shipping LaTeX disabled to avoid in-browser-LaTeX weight.
 **Decision.** Ship **both engines working in v1**. The user chooses the engine per typeset project; both chips are active (SCR-05). Implemented behind the single `CompilerEngine` interface (DR-005), with LaTeX packages resolved by the hybrid strategy (DR-011).
-**Why.** Lazy-loading already contains the cost — a Typst-only user never downloads the LaTeX engine, and vice versa, so shipping both does not bloat the base app; the weight is paid only by the user who opens a LaTeX project. In-browser LaTeX is a proven 2026 pattern (SwiftLaTeX/BusyTeX, as shipped by editors like TeXlyre). The remaining concern — packages — is handled by DR-011.
+**Why.** Lazy-loading already contains the cost — a Typst-only user never downloads the LaTeX engine, and vice versa, so shipping both does not bloat the base app; the weight is paid only by the user who opens a LaTeX project. In-browser LaTeX is a proven 2026 pattern; papr's engine is **`texlyre-busytex`** (BusyTeX family, TeX Live 2026), verified end-to-end in the Phase 0 spike. (Historical note: SwiftLaTeX pioneered the pattern but is dead — no npm package, package servers gone.) The remaining concern — packages — is handled by DR-011.
 **Fallback (only if launch is at risk).** If LaTeX integration threatens the launch date, ship the LaTeX chip disabled ("coming soon") and finish it post-MVP — a clean degradation, not a redesign, since the UI and `CompilerEngine` seam already exist.
 **Rejected.** LaTeX-as-permanently-post-MVP (the product story wants both); server-side LaTeX (violates client-only).
 
 ### DR-011 — LaTeX package strategy: hybrid (bundled core + fetch-and-cache to OPFS)  *(decided)*
-**Context.** LaTeX is not self-contained: a document pulls packages/fonts from a TeX distribution. In-browser engines resolve missing files by fetching from a TeX Live server (SwiftLaTeX exposes `setTexliveEndpoint()`); bundling all of TeX Live (GBs) is infeasible. Three strategies were weighed: pre-bundle-everything (huge one-time download, fully offline), pure on-demand (smallest, always needs network), and hybrid.
+**Context.** LaTeX is not self-contained: a document pulls packages/fonts from a TeX distribution. In-browser engines resolve missing files by fetching from a TeX Live server (historically SwiftLaTeX exposed `setTexliveEndpoint()`; papr's engine, `texlyre-busytex`, exposes the same seam as its **`remoteEndpoint` compile option** — confirmed working in the Phase 0 spike); bundling all of TeX Live (GBs) is infeasible. Three strategies were weighed: pre-bundle-everything (huge one-time download, fully offline), pure on-demand (smallest, always needs network), and hybrid.
 **Decision.** **Hybrid.** A curated **core package set** ships and unpacks to OPFS on first LaTeX use (fully offline for the common case); anything beyond it is **fetched on demand from a configurable TeX Live server and cached (write-through) to OPFS**, so each package is downloaded at most once. Resolution order on an engine file-not-found (kpathsea) miss: **(1) bundled core in OPFS → (2) OPFS fetch-cache → (3) remote on-demand server → (4) offline-miss: structured "package `X` unavailable offline" diagnostic.** Transitive dependencies resolve automatically because each miss re-enters the loop.
-**Mechanism.** Point `setTexliveEndpoint()` at a virtual URL (`/papr-tex/`) handled by a **Service Worker route** that runs the tiered resolver; the LaTeX engine stays unmodified (no fork). Remote tier defaults to a community/SwiftLaTeX TeX Live on-demand server and is **configurable in settings** (self-hosters can point at their own).
+**Mechanism.** Point the engine's **`remoteEndpoint` compile option** at a virtual URL (`/papr-tex/`) handled by a **Service Worker route** that runs the tiered resolver; on a kpathsea miss the engine issues a synchronous XHR `GET /papr-tex/{kpseFormat}/{filename}` (spike-confirmed, including from inside the engine's own worker). The LaTeX engine stays unmodified (no fork). The remote tier is **papr's own published static package store** — no public TeX Live on-demand server exists — produced by `scripts/build-tex-core.ts`, which builds both the bundled core pack and the long-tail store (files addressable as `{kpseFormat}/{filename}`), hostable on any static host/CDN (GitHub Pages is fine). The endpoint is **configurable in settings** (self-hosters can point at their own).
+**Resolver hardening (spike findings).** Validate responses (content-type / magic bytes) — **never trust a bare 200**: SPA fallbacks can return `index.html` for missing files (the spike caught the engine writing HTML into a `.sty`). 404 non-package probes fast: kpathsea also probes project `.aux` files and `.vf` font metrics against the remote; the engine keeps a persistent miss list so repeats don't re-fetch.
+**Cache tiers recorded.** The bundled core preload is cached engine-internally in emscripten's `EM_PRELOAD_CACHE` (IndexedDB) — accepted as-is; OPFS `texCache` is the tier for *fetched long-tail* files only (see §5).
+**Licensing (decided).** papr is licensed **AGPL-3.0-or-later** — single license, no dual licensing, no CLA (contributions accepted under AGPL-3.0-or-later; inbound = outbound). `texlyre-busytex` (AGPL-3.0-or-later) is used **as-is**: AGPL + AGPL is fully compatible. There is no license launch gate and no MIT-upstream rebuild.
 **Why.** Cost is asymmetric in the user's favor: the common case is offline and fast; the long tail still resolves online and is paid once. Pre-bundling taxes every user; pure on-demand taxes every document.
 **Honest asterisk.** papr itself stays backendless; the LaTeX *long tail* depends on some package server (Typst is unaffected and fully local). The UI must show the one networked moment ("Fetching `tikz`… (needs network)") and never misrepresent the local-first promise — *documents* are always fully local; only *package resolution* may touch the network.
-**Caveats recorded.** Verify the SwiftLaTeX/BusyTeX engine WASM license before redistribution (engine licenses can be GPL/AGPL-family; TeX *packages* are freely redistributable). Default to XeTeX (UTF-8/OpenType); note SwiftLaTeX's XeTeX omits the full ICU dataset, so non-English linebreaking can differ; offer PdfTeX as a lighter English-first path.
+**Caveats recorded.** Default to XeTeX (UTF-8/OpenType); the wasm XeTeX may lack the full ICU dataset, so non-English linebreaking can differ; offer PdfTeX as a lighter English-first path. papr's default LaTeX template includes `\usepackage{lmodern}` + `\usepackage[T1]{fontenc}` — wasm has no `mktexpk`, so pdfTeX's default CM bitmap-font fallback fails without them (XeTeX unaffected; spike-verified). First-use download is ~123 MB uncompressed (serve compressed); the progress UX is mandatory (SCR-05).
 **Rejected.** Pre-bundle-everything-common (download weight, no long tail); pure on-demand (every document needs network).
 
 ### DR-010 — Project types map to workspace modes  *(reconciliation)*
@@ -195,7 +198,7 @@ Rules:
 - `status` ∈ `todo | drafting | needs-edit | complete` (the cycle in FR-025). `label` is a user-defined colored tag.
 - `documents.engine` is set on `typeset-file` records (`typst` or `latex`); ignored otherwise.
 - `diagrams.ownerRef` = a standalone diagram project id **or** an `excalidrawEmbed` node id inside a document.
-- `texCache` is **app-global** (shared across all LaTeX projects), keyed by `path` + `tlVersion`; blobs live in OPFS under `texlive/<tlVersion>/<path>` (DR-011). Not per-project — distinct from `assets`.
+- `texCache` is **app-global** (shared across all LaTeX projects), keyed by `path` + `tlVersion`; blobs live in OPFS under `texlive/<tlVersion>/<path>` (DR-011). Not per-project — distinct from `assets`. It holds **fetched long-tail files only**; the engine's *bundled core* preload is cached engine-internally in emscripten's `EM_PRELOAD_CACHE` (IndexedDB) — the accepted exception to the OPFS-blobs rule (DR-011).
 - Large binaries (scenes, PDFs, images, thumbnails, TeX packages) live in **OPFS**; records hold only keys.
 - Schema evolution: TipTap Migrations API (content) + Dexie versioned migrations (records).
 
@@ -236,10 +239,11 @@ src/lib/
   settings/      Nav + form + search + live preview; theme/keybindings/prefs
   shared/        Types (branded IDs), utils, constants, design tokens
 src/routes/      / (dashboard) and /project/[id] (dispatches mode by type); client-only
-src/workers/     typst-worker (Typst compile) · latex-worker (SwiftLaTeX/BusyTeX compile)
+src/workers/     typst-worker (Typst compile) · latex-worker (texlyre-busytex compile)
                  · export-worker (DOM-less render + PDF)
 src/service-worker/  papr-tex route (`/papr-tex/` → LaTeX package resolver, DR-011)
-scripts/         build-tex-core.ts (produces the bundled LaTeX core pack, DR-011)
+scripts/         build-tex-core.ts (produces the bundled LaTeX core pack AND the
+                 long-tail static package store, DR-011)
 ```
 
 Boundaries that matter: editor never calls persistence APIs (uses repos); heavy modules are lazy (§8); typesetting is isolated to `typeset/` + a thin inline `typst-block`; both engines sit behind the one `CompilerEngine` interface (DR-005).
@@ -248,11 +252,11 @@ Boundaries that matter: editor never calls persistence APIs (uses repos); heavy 
 
 ## 8. Cross-Cutting Concerns
 
-- **Lazy loading (mandatory).** Dynamic `import()` with a loading shimmer for: `@excalidraw/excalidraw` (+React), `typst.ts`, the **SwiftLaTeX/BusyTeX LaTeX engine** (+ its first-use core package pack), `pdfjs-dist`, `mathlive`, `paged.js`, `docx`, CodeMirror language packs. A Typst-only user never downloads the LaTeX engine, and vice versa (DR-009). (NFR-01)
+- **Lazy loading (mandatory).** Dynamic `import()` with a loading shimmer for: `@excalidraw/excalidraw` (+React), `typst.ts`, the **texlyre-busytex LaTeX engine** (+ its first-use core pack — ~123 MB uncompressed, DR-011), `pdfjs-dist`, `mathlive`, `paged.js`, `docx`, CodeMirror language packs. A Typst-only user never downloads the LaTeX engine, and vice versa (DR-009). (NFR-01)
 - **Workers.** Typst compile, LaTeX compile, and export run off the main thread. (NFR-02)
 - **Theming.** Tailwind for layout; **CSS custom properties for color tokens** (canonical names defined in `Design.md` §Tokens), toggled via `data-theme` on `<html>`, persisted in `settings`; Excalidraw `theme` kept in sync. (FR-121)
-- **Auto-save.** Editor content debounced ~500ms via `document-repo`; Typst source compiles on ~300ms debounce; LaTeX compiles on a longer debounce (multi-pass, seconds) with a distinct progress affordance. (FR-031, FR-051, FR-055)
-- **LaTeX packages.** Resolved by the hybrid Service-Worker resolver (bundle → OPFS cache → remote), write-through cached, in-flight deduped (DR-011, FR-056).
+- **Auto-save.** Editor content debounced ~500ms via `document-repo`; Typst source compiles on ~300ms debounce (warm compile ~15 ms); LaTeX compiles on a ~800–1000 ms debounce or compile-on-pause (pdfTeX single pass ~450 ms warm, XeTeX multi-pass ~1.3 s) with a distinct progress affordance. (FR-031, FR-051, FR-055)
+- **LaTeX packages.** Resolved by the hybrid Service-Worker resolver (bundle → OPFS cache → papr's static package store), write-through cached, in-flight deduped, responses validated (DR-011, FR-056).
 - **Durability.** Surface state in the status bar; handle quota errors gracefully — never fail a save silently. (NFR-03, FR-111)
 
 ---
@@ -298,14 +302,14 @@ Each FR: a testable statement + acceptance criteria (AC). Screens/modules are in
 - **FR-045 Scene persistence.** Scenes persist to OPFS via `diagram-repo`; a `diagrams` record holds `sceneRef` + `thumbnail`. *AC:* scene reloads byte-faithfully.
 
 ### F — Typesetting: Typst & LaTeX (SCR-05)
-- **FR-050 Typeset project.** Multi-file tree · source editor · live preview, for both engines behind one `CompilerEngine` (DR-005).
+- **FR-050 Typeset project.** Multi-file tree · source editor · live preview, for both engines behind one `CompilerEngine` (DR-005). *AC:* Typst fonts are bundled/self-hosted (OPFS, the data model's "Typst font assets") and **never fetched from a CDN at runtime** — typst.ts's default CDN font loading is disabled (spike finding: it fetches ~3.7 MB of fonts at init; local-first requires self-hosting).
 - **FR-051 Worker compile.** Typst compiles in `typst-worker`, debounced ~300ms; errors surface; a shimmer shows during compile. *AC:* a syntax error shows a readable message and does not crash the preview; a valid edit updates the preview.
 - **FR-052 Multi-file.** Virtual FS supports cross-file includes (`#include`/`#import` for Typst; `\input`/`\include` for LaTeX). *AC:* including another file resolves in compilation.
 - **FR-053 PDF export.** Native typeset PDF from whichever engine is active. *AC:* exported PDF has selectable text.
 - **FR-054 Engine chips.** Chips present **Typst and LaTeX, both active and user-selectable** (DR-009); the chip switches the active `CompilerEngine` and file conventions. *AC:* selecting Typst compiles via typst.ts; selecting LaTeX compiles via the LaTeX engine; the active engine persists on the project; previews and errors come from the selected engine.
-- **FR-055 LaTeX engine.** LaTeX compiles via SwiftLaTeX/BusyTeX (WASM) in `latex-worker`, behind `CompilerEngine`; multi-pass; native PDF. The engine + its core package pack are lazy-loaded on first LaTeX use (DR-009). *AC:* a core-only `.tex` document compiles to a PDF with selectable text; compile progress is shown ("Compiling… pass n").
-- **FR-056 Hybrid package resolver.** On an engine file-not-found (kpathsea) miss, resolve in order: bundled core (OPFS) → OPFS fetch-cache → remote on-demand server → offline-miss diagnostic. Resolution runs in the `/papr-tex/` Service Worker route (`setTexliveEndpoint('/papr-tex/')`); newly fetched packages write through to OPFS via `tex-cache-repo`; concurrent requests for the same path are deduped (DR-011). *AC:* a package present in core resolves with no network; a long-tail package fetches once then resolves from cache on a later compile (verified with network disabled after the first fetch); the remote endpoint is configurable in settings.
-- **FR-057 LaTeX core bundle.** A curated core package set ships and unpacks to OPFS on first LaTeX use; produced reproducibly by `scripts/build-tex-core.ts` and pinned to a TeX Live version (`tlVersion`). *AC:* after first-use download (one-time, progress shown), common documents compile fully offline.
+- **FR-055 LaTeX engine.** LaTeX compiles via `texlyre-busytex` (BusyTeX family, TeX Live 2026; WASM) in `latex-worker`, behind `CompilerEngine`; multi-pass; native PDF. The engine (`busytex.wasm` ~32.5 MB) + its core package pack (texlive-basic data ~90.8 MB) are lazy-loaded on first LaTeX use (DR-009). *AC:* a core-only `.tex` document compiles to a PDF with selectable text; compile progress is shown ("Compiling… pass n").
+- **FR-056 Hybrid package resolver.** On an engine file-not-found (kpathsea) miss, resolve in order: bundled core (engine preload) → OPFS fetch-cache → papr's static package store → offline-miss diagnostic. Resolution runs in the `/papr-tex/` Service Worker route (the engine's `remoteEndpoint` option → sync XHR `GET /papr-tex/{kpseFormat}/{filename}` on a miss); newly fetched packages write through to OPFS via `tex-cache-repo`; concurrent requests for the same path are deduped (DR-011). *AC:* a package present in core resolves with no network; a long-tail package fetches once then resolves from cache on a later compile (verified with network disabled after the first fetch); the remote endpoint is configurable in settings; the resolver **validates responses (content-type/magic bytes) and never trusts a bare 200** — an SPA-fallback `index.html` for a missing file registers as a miss, not a hit; non-package probes (project `.aux` files, `.vf` font metrics) 404 fast and feed the engine's persistent miss list.
+- **FR-057 LaTeX core bundle + package store.** A curated core package set downloads on first LaTeX use (one-time, ~123 MB uncompressed — served compressed; cached in the engine's `EM_PRELOAD_CACHE`, DR-011); produced reproducibly by `scripts/build-tex-core.ts`, which **also produces the long-tail static package store** (files addressable as `{kpseFormat}/{filename}`, hostable on any static host/CDN — GitHub Pages is fine), both pinned to a TeX Live version (`tlVersion`). *AC:* after first-use download (one-time, progress shown), common documents compile fully offline; the published store serves an uncached long-tail package to the resolver.
 - **FR-058 LaTeX offline behaviour.** Core-only documents compile fully offline; a document needing an uncached long-tail package while offline fails with a structured, package-named diagnostic and a "retry when online" affordance — never a silent failure or a misrepresented "offline" claim. *AC:* offline + core-only → compiles; offline + uncached package → named error; back online → fetches, caches, compiles; offline again → now compiles from cache.
 
 ### G — Math & Code Blocks
@@ -337,7 +341,7 @@ Each FR: a testable statement + acceptance criteria (AC). Screens/modules are in
 - **FR-110 Repository-only storage.** All reads/writes go through `persistence/` repositories. *AC:* no `Dexie`/OPFS/FSA call exists outside `persistence/` (lint/grep check).
 - **FR-111 Durable storage.** Request `navigator.storage.persist()`; show durability state in the status bar + settings. *AC:* status reflects the actual `persisted` result.
 - **FR-112 Project import/export.** `.zip` export/import via FSA with a download fallback. (FR-101)
-- **FR-113 Local-first reassurance.** Show "saved locally ✓"; no cloud/account UI anywhere. *AC:* no sign-in/cloud affordance exists in MVP.
+- **FR-113 Local-first reassurance.** Show "saved locally ✓"; no cloud/account UI in the MVP — local single-user use never requires any server (NFR-07). *AC:* no sign-in/cloud affordance exists in the MVP.
 
 ### M — Settings & Theming (SCR-09)
 - **FR-120 Settings shell.** Nav + form spine, a global search across all sections, and a live preview that appears **only when a setting changes**. *AC:* search finds settings across sections; changing theme/accent/font-size/line-height/width updates a live sample before commit.
@@ -357,7 +361,7 @@ Each FR: a testable statement + acceptance criteria (AC). Screens/modules are in
 - **NFR-04 Accessibility baseline.** Keyboard-navigable, visible focus, AA contrast (see `Design.md` §A11y).
 - **NFR-05 One visual grammar.** Four pane types + select→inspect pattern across all modes (`Design.md` §6).
 - **NFR-06 Editor performance.** Responsive on large documents; defer viewport virtualization until measured.
-- **NFR-07 Backendless except LaTeX long tail.** papr ships and runs with no backend papr operates. The sole network dependency is the **LaTeX package server** for uncached long-tail packages (DR-011); it is configurable, optional for core documents, and never touches Typst or rich-text work. *AC:* with the LaTeX engine unused, the app makes no non-asset network requests; LaTeX core documents compile without contacting the package server after first-use bundle download.
+- **NFR-07 No papr-operated backend for the MVP (forward-compatible).** The MVP ships and runs with no papr-operated backend. The local-first, single-user experience must never require any server. Optional additive services exist or are planned: the **static LaTeX package store** (DR-011) and, post-MVP, **collaboration sync** (DR-008 / Hocuspocus). None of these may ever become a dependency of local single-user use. *AC:* with the LaTeX engine unused, the app makes no non-asset network requests; LaTeX core documents compile without contacting the package store after the first-use bundle download.
 
 ---
 
@@ -401,7 +405,7 @@ Capability → FRs → primary Screen(s) → owning Module(s).
 
 ## 14. Build Sequence (each phase = a set of FRs; one Claude Code session per line)
 
-**Phase 0 — Decide & spike:** DR-001 (framework), DR-008 (Yjs spike), DR-005 (Typst→SVG spike + LaTeX→PDF spike via SwiftLaTeX).
+**Phase 0 — Decide & spike *(complete)*:** DR-001 (framework), DR-008 (Yjs spike), DR-005 (Typst→SVG spike + LaTeX→PDF spike via BusyTeX). Findings: `docs/spikes/phase0-REPORT.md`; decisions folded into DR-005/008/009/011.
 **Phase 1 — Foundation:** scaffold; FR-110/111 (persistence + durability); workspace shell (rail/side/main/insp); FR-121 theme.
 **Phase 2 — Editor & projects:** FR-030/031/033; FR-001/002/003/004/005 (dashboard + chooser).
 **Phase 3 — Note & book:** FR-010–014 (note); FR-020–025 (book).
@@ -418,13 +422,14 @@ Capability → FRs → primary Screen(s) → owning Module(s).
 
 **In scope (MVP):** everything in §9 FRs and §10 NFRs — including **both Typst and LaTeX** typesetting engines, user-selectable, with the hybrid LaTeX package strategy (DR-009, DR-011).
 **Out of scope (MVP):** accounts/auth, real-time collaboration, cloud sync, comments/mentions, notifications, org workspaces (DR-008).
-**Watch-items:** LaTeX engine integration risk (if it threatens launch, fall back to a disabled chip per DR-009); LaTeX package-server dependency + bundle size (DR-011, NFR-07); typst.ts cadence vs upstream (DR-005); CRDT-from-day-one pending the Yjs spike (DR-008); large-document performance (NFR-06).
+**Licensing:** papr is **AGPL-3.0-or-later** — single license, no dual licensing, no CLA (inbound = outbound). The engine dependency `texlyre-busytex` (AGPL-3.0-or-later) is used as-is (DR-011).
+**Watch-items:** LaTeX engine integration risk (if it threatens launch, fall back to a disabled chip per DR-009 — a generic schedule escape hatch only); first-use LaTeX download size + operating the papr-published package store (DR-011, NFR-07); typst.ts cadence vs upstream (DR-005); large-document performance (NFR-06).
 
 ---
 
 ## 16. Glossary
 
-**Binder** — left-sidebar tree for book/typeset projects. **Book / Note / Typst / LaTeX / Diagram** — the five project types (DR-010). **Typeset mode** — the engine-agnostic IDE (SCR-05) shared by Typst and LaTeX projects. **`CompilerEngine`** — the one interface both typesetting engines implement (DR-005). **kpathsea** — TeX's file-lookup; its "file not found" miss drives the LaTeX package resolver (DR-011). **texCache** — app-global OPFS cache of LaTeX packages (bundle + fetched). **Corkboard** — three-lens card view over a book's documents. **Lens** — one of grid/freeform/lanes; all share one data model. **Scene** — a serialized Excalidraw drawing (OPFS). **Snapshot** — a saved full content copy for revert. **Embed node** — a custom TipTap node (diagram/math/code) inline in content. **Mode** — the `main`-pane experience selected by project type. **OPFS** — browser-local binary storage. **FSA** — File System Access API (real files). **Repository** — the only layer allowed to touch storage. **FR / NFR / DR / SCR / CMP / INT** — stable IDs for requirements / non-functional reqs / decisions / screens / components / interactions.
+**Binder** — left-sidebar tree for book/typeset projects. **Book / Note / Typst / LaTeX / Diagram** — the five project types (DR-010). **Typeset mode** — the engine-agnostic IDE (SCR-05) shared by Typst and LaTeX projects. **`CompilerEngine`** — the one interface both typesetting engines implement (DR-005). **kpathsea** — TeX's file-lookup; its "file not found" miss drives the LaTeX package resolver (DR-011). **texCache** — app-global OPFS cache of *fetched* long-tail LaTeX packages (the bundled core lives in the engine's `EM_PRELOAD_CACHE` — DR-011). **Corkboard** — three-lens card view over a book's documents. **Lens** — one of grid/freeform/lanes; all share one data model. **Scene** — a serialized Excalidraw drawing (OPFS). **Snapshot** — a saved full content copy for revert. **Embed node** — a custom TipTap node (diagram/math/code) inline in content. **Mode** — the `main`-pane experience selected by project type. **OPFS** — browser-local binary storage. **FSA** — File System Access API (real files). **Repository** — the only layer allowed to touch storage. **FR / NFR / DR / SCR / CMP / INT** — stable IDs for requirements / non-functional reqs / decisions / screens / components / interactions.
 
 ---
 

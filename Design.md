@@ -7,7 +7,7 @@
 > - Every screen lists the **`FR-###`** (from `ARCHITECTURE.md`) it satisfies, so design ↔ behaviour ↔ module are traceable end to end.
 > - The interactive wireframe `papr wireframes v2 (standalone).html` is the **visual reference**; this document is its written, buildable specification. Where they differ, **this document wins** (the wireframe lags edits).
 >
-> **Status:** living spec, iteration v4 (SDD-ready; dual typesetting engines finalized). Source of truth for layout & interaction; **not** for final visual styling (see §1, the durable/skin split). Last updated 2026-06-20.
+> **Status:** living spec, iteration v5 (Phase 0 findings applied; LaTeX engine + licensing finalized — see `ARCHITECTURE.md` DR-005/008/009/011). Source of truth for layout & interaction; **not** for final visual styling (see §1, the durable/skin split). Last updated 2026-07-05.
 
 ---
 
@@ -196,8 +196,9 @@ Template per screen: **Intent · Entry · Layout · Components · States · Inte
 - **Entry:** open a `typst` or `latex` project (or +New → Typst / LaTeX).
 - **Layout:** `side` file tree · `main` source editor · split preview. Engine chips (CMP-13) in toolbar.
 - **Components:** CMP-02 (file tree), CMP-03 (CodeMirror source + preview), CMP-13 (engine chips, both active), CMP-05, CMP-06.
-- **States:** compiling (Typst: instant shimmer; LaTeX: "Compiling… pass n"), compiled, error (readable, package-named where relevant), **first-LaTeX-use download** ("Downloading LaTeX core ~XX MB, one time"), **fetching long-tail package** ("Fetching `tikz`… needs network"), **offline-missing-package** (named error + "retry when online").
-- **Interactions:** edit → debounced compile (Typst ~300ms; LaTeX longer, multi-pass) via the active engine behind `CompilerEngine` (FR-051/055); file-tree ops; engine chip swap (Typst ⇄ LaTeX, both active; FR-054).
+- **States:** compiling (Typst: instant shimmer; LaTeX: "Compiling… pass n"), compiled, error (readable, package-named where relevant), **first-LaTeX-use download** ("Downloading LaTeX core — one time"; ~123 MB uncompressed, served compressed — this progress UX is **mandatory, not polish**), **fetching long-tail package** ("Fetching `tikz`… needs network"), **offline-missing-package** (named error + "retry when online").
+- **Interactions:** edit → debounced compile (Typst ~300 ms; LaTeX ~800–1000 ms or compile-on-pause, multi-pass) via the active engine behind `CompilerEngine` (FR-051/055); file-tree ops; engine chip swap (Typst ⇄ LaTeX, both active; FR-054).
+- **Engine note (spike-verified):** papr's default LaTeX template includes `\usepackage{lmodern}` + `\usepackage[T1]{fontenc}` — wasm has no `mktexpk`, so pdfTeX's default bitmap-font fallback fails without them; XeTeX is unaffected.
 - **Data:** read/write `documents` of type `typeset-file` (UTF-8 source; `engine` ∈ typst|latex); virtual FS in the Worker; LaTeX packages via the OPFS `texCache` (read-only here, populated by the resolver; DR-011).
 - **Satisfies:** FR-050, FR-051, FR-052, FR-053, FR-054, FR-055, FR-056, FR-057, FR-058.
 - **Acceptance:** valid edits update preview ≤ debounce+compile; errors surface without crashing preview; multi-file includes resolve; PDF export has selectable text; **both engine chips are active and switch the engine**; a core-only LaTeX doc compiles offline; an uncached long-tail package shows the fetching/needs-network state online and a named diagnostic offline.
@@ -292,6 +293,7 @@ Applies to every screen/component:
 | 4.9 | Corkboard finalized | Three lenses over one shared model |
 | **5.0** | **SDD pass** | Added durable/skin split (§1), canonical tokens (§2), component states (§4), interaction patterns (§5), per-screen specs with FR traceability + acceptance + a11y (§6–7). Reconciled with `ARCHITECTURE.md` DR-010 (project types→modes) |
 | **5.1** | **Dual typesetting engines finalized** | DR-009 decided: ship **both Typst and LaTeX** in v1, user-selectable. SCR-05 generalized to a two-engine typeset mode with first-use download / fetching-package / offline-missing states; LaTeX chip now active (CMP-13); +New chooser enables LaTeX (CMP-16, SCR-02). Aligns with new DR-005/DR-011 and FR-054–058 |
+| **5.2** | **Phase 0 findings applied (spec v5, 2026-07-05)** | LaTeX engine finalized: `texlyre-busytex` (BusyTeX family, TeX Live 2026; SwiftLaTeX is dead). SCR-05 first-use download cites ~123 MB uncompressed and makes the progress UX mandatory; LaTeX debounce ~800–1000 ms from spike timings (Typst stays ~300 ms); default LaTeX template ships `lmodern` + `[T1]{fontenc}`. Typst fonts self-hosted (FR-050). DR-008 decided (Path A — defer). papr licensed AGPL-3.0-or-later. Aligned with `ARCHITECTURE.md` v5 |
 
 ---
 
@@ -299,7 +301,7 @@ Applies to every screen/component:
 
 1. **One visual grammar across every document type** — the four pane types + select→inspect (NFR-05).
 2. **Writing is primary; everything else is chrome** — diagrams/research/planning dock beside or collapse away (INT-02/06).
-3. **Local-first & private** — surface "saved locally ✓"; no cloud/account UI (FR-113).
+3. **Local-first & private** — surface "saved locally ✓"; no cloud/account UI in the MVP; local single-user use never requires a server (FR-113, NFR-07).
 4. **Reuse upstream where embedded** — Excalidraw re-skin, don't rebuild (DR-004).
 5. **Restraint** — one accent, no gradients, no decorative stats/icons, no filler. Every element earns its place.
 6. **Toggleable density** — the same screen flexes full-chrome ⇄ zen via collapse/zen, not separate modes.

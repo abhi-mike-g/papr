@@ -13,7 +13,7 @@ papr is built spec-first. Two companion docs are the source of truth; this file 
 ## How to work a session — READ THIS SECOND
 - **One FR-cluster per session.** Implement the bounded set of FRs the prompt names (a phase line from `ARCHITECTURE.md` §14), nothing beyond it. Do not sprawl into other phases "while you're here." If you notice adjacent work, list it for a later session instead of doing it.
 - **Build order is fixed (§14).** Foundation + persistence (Phase 1) before anything that stores data. Do not implement a feature whose dependencies (per the traceability matrix §13) aren't built yet — say so and stop.
-- **Phase 0 spikes are throwaway.** The framework decision (DR-001) and the spikes (Yjs-backed TipTap; Typst `.typ`→SVG in a Worker; SwiftLaTeX `.tex`→PDF via the `/papr-tex/` stub) happen first and their code is discarded. If the LaTeX spike proves too costly, invoke the DR-009 fallback (ship the LaTeX chip disabled) and flag it — don't silently push through.
+- **Phase 0 is complete.** The spikes (Yjs-backed TipTap; Typst `.typ`→SVG in a Worker; BusyTeX `.tex`→PDF via the `/papr-tex/` stub) ran and their code was discarded; findings live in `docs/spikes/phase0-REPORT.md` and are folded into the DRs (engine = texlyre-busytex; DR-008 decided Path A; AGPL licensing). The DR-009 fallback (ship the LaTeX chip disabled) remains available as a generic launch-risk escape hatch — invoke it explicitly, never silently.
 - **Stop for review at the end of each cluster.** Finish the FRs, run `bun run check` + `bun run lint` + the tests, then summarize what was built (by FR ID) and stop. Do not start the next cluster.
 - **Commit per cluster**, message citing IDs (see Git Conventions). Leave the tree clean so review + `git checkout .` work.
 - **When unsure, ask or stop** rather than guessing at a requirement. A wrong assumption baked across files is more expensive than a question.
@@ -22,7 +22,7 @@ papr is built spec-first. Two companion docs are the source of truth; this file 
 - **Stack**: SvelteKit 2 + Svelte 5, TypeScript (strict), TipTap v3/ProseMirror, Dexie.js (IndexedDB) + OPFS + File System Access API, Tailwind CSS 4.
 - **Package manager / runtime**: bun.
 - **Build**: Vite (via SvelteKit), adapter-static for zero-server output.
-- **Target**: Browser-only PWA. No backend, no auth, no server calls for MVP.
+- **Target**: Browser-only PWA. No papr-operated backend for the MVP; local single-user use must never require any server (NFR-07). Optional additive services: the static LaTeX package store (DR-011); post-MVP, collaboration sync (DR-008).
 - **Framework note (DR-001)**: SvelteKit for a lean shell. React + ReactDOM ship ONLY for the lazy-loaded Excalidraw panel (Svelte wrapper via `createRoot`). Never pull React into the main bundle or use it elsewhere.
 
 ## Commands
@@ -46,7 +46,7 @@ Four project types; `/project/[id]` dispatches the `main` mode by `type`:
 | `latex` | typeset IDE, LaTeX engine (multi-file + preview) | yes (file tree) | SCR-05 |
 | `diagram` | Excalidraw canvas (standalone) | no | SCR-06 |
 
-`typst` and `latex` are **both shipped in v1** (DR-009), user-selectable, sharing one engine-agnostic typeset mode (SCR-05) behind a single `CompilerEngine` interface (DR-005). Engine chips switch the active engine; both are active. Build a real LaTeX compiler via SwiftLaTeX/BusyTeX in `latex-worker.ts` with the hybrid package strategy (DR-011). Only fall back to a disabled "coming soon" chip if LaTeX integration threatens the launch date.
+`typst` and `latex` are **both shipped in v1** (DR-009), user-selectable, sharing one engine-agnostic typeset mode (SCR-05) behind a single `CompilerEngine` interface (DR-005). Engine chips switch the active engine; both are active. Build a real LaTeX compiler via **texlyre-busytex** (BusyTeX family, TeX Live 2026) in `latex-worker.ts` with the hybrid package strategy (DR-011). Only fall back to a disabled "coming soon" chip if LaTeX integration threatens the launch date (schedule risk only — licensing is settled, DR-011).
 
 ### Persistence — LAYERED, not IndexedDB-only (DR-003)
 Local-first means data must never silently vanish. Three layers, all behind repository modules in `src/lib/persistence/`. Components NEVER call Dexie/OPFS/FSA directly.
@@ -70,7 +70,7 @@ settings   (key, value)
 - `status` ∈ `todo | drafting | needs-edit | complete` (cycle order; FR-025). `label` = user-defined colored tag.
 - `documents.engine` is set on `typeset-file` records (`typst` or `latex`); ignored otherwise.
 - `diagrams.ownerRef` = a standalone diagram project id OR an `excalidrawEmbed` node id inside a document.
-- `texCache` is **app-global** (shared across all LaTeX projects), keyed by `path`+`tlVersion`; blobs in OPFS under `texlive/<tlVersion>/<path>` (DR-011). NOT per-project — distinct from `assets`. Accessed via `tex-cache-repo`.
+- `texCache` is **app-global** (shared across all LaTeX projects), keyed by `path`+`tlVersion`; blobs in OPFS under `texlive/<tlVersion>/<path>` (DR-011). NOT per-project — distinct from `assets`. Accessed via `tex-cache-repo`. Holds *fetched long-tail* files only; the engine's bundled core preload lives in emscripten's `EM_PRELOAD_CACHE` (IndexedDB — the accepted exception, DR-011).
 - Schema evolution: TipTap Migrations API (content) + Dexie versioned migrations (records).
 
 **Layer 2 — Large binaries: OPFS.** PDFs, imported images, Typst font assets, Excalidraw scenes, thumbnails. Keep only a reference in the Dexie record. Helper: `persistence/opfs.ts`.
@@ -110,12 +110,12 @@ src/
 │   └── project/[id]/        # Workspace; dispatches mode by project type
 ├── workers/
 │   ├── typst-worker.ts      # Typst WASM compilation
-│   ├── latex-worker.ts      # SwiftLaTeX/BusyTeX WASM compilation
+│   ├── latex-worker.ts      # texlyre-busytex WASM compilation
 │   └── export-worker.ts     # DOM-less HTML/MD render + PDF assembly
 ├── service-worker/
 │   └── papr-tex.ts          # /papr-tex/ route → LaTeX package resolver (DR-011)
 ├── scripts/
-│   └── build-tex-core.ts    # produces the bundled LaTeX core pack (DR-011)
+│   └── build-tex-core.ts    # produces the LaTeX core pack + long-tail static store (DR-011)
 └── static/
     └── manifest.json
 ```
@@ -138,7 +138,7 @@ Pane types: `rail` (56px icon nav, what a side collapses to) · `side` (~220px) 
 Dynamic `import()` with a loading shimmer. NEVER import at top level:
 - `@excalidraw/excalidraw` (+ React/ReactDOM) — when diagram panel opens
 - `typst.ts` WASM (~MBs) — when a Typst project/block opens
-- **SwiftLaTeX/BusyTeX LaTeX engine** (+ first-use core package pack) — when a LaTeX project opens. A Typst-only user never downloads it, and vice versa (DR-009).
+- **texlyre-busytex LaTeX engine** (busytex.wasm ~32.5 MB + texlive-basic data ~90.8 MB, first use, progress shown) — when a LaTeX project opens. A Typst-only user never downloads it, and vice versa (DR-009).
 - `pdfjs-dist` — when a PDF is viewed
 - `mathlive` — when a math block is inserted
 - `paged.js`, `docx` — only during export
@@ -166,16 +166,17 @@ Use `@excalidraw/excalidraw` as a dependency; customize via its public API (prop
 ### Typesetting — its OWN mode, two engines behind one interface (DR-005/009)
 Typesetting (Typst AND LaTeX) is a distinct mode (a mini in-browser typeset IDE), NOT mixed into the rich-text editor. Both engines implement one `CompilerEngine` interface so the editor/preview/error UI is engine-agnostic; only the engine module differs.
 - Interface: `compile(entry, vfs) → { svg?, pdf?, errors[] }`.
-- **Typst** → `typst.ts` in `typst-worker.ts`; SVG preview, native PDF; debounce ~300ms (~0.3s compile). typst.ts LAGS upstream Typst and pins compiler versions — pin a known-good version, treat updates as deliberate.
-- **LaTeX** → SwiftLaTeX/BusyTeX in `latex-worker.ts`; multi-pass (seconds), native PDF; longer debounce + a distinct progress affordance ("Compiling… pass n"). Default to XeTeX (UTF-8/OpenType); offer PdfTeX as the lighter English-first path. Verify the engine WASM license before redistribution.
+- **Typst** → `typst.ts` in `typst-worker.ts`; SVG preview, native PDF; debounce ~300ms (warm compile ~15 ms — spike-verified). typst.ts LAGS upstream Typst and pins compiler versions — pin a known-good version, treat updates as deliberate. Fonts are bundled/self-hosted, never CDN-fetched at runtime (FR-050).
+- **LaTeX** → **texlyre-busytex** (BusyTeX family, TeX Live 2026) in `latex-worker.ts`; multi-pass (pdfTeX single pass ~450 ms warm, XeTeX ~1.3 s), native PDF; debounce ~800–1000 ms (or compile-on-pause) + a distinct progress affordance ("Compiling… pass n"). Default to XeTeX (UTF-8/OpenType); offer PdfTeX as the lighter English-first path — the default LaTeX template ships `\usepackage{lmodern}` + `[T1]{fontenc}` (no `mktexpk` in wasm; pdfTeX bitmap-font fallback fails without them). Licensing decided: papr is AGPL-3.0-or-later; texlyre-busytex (AGPL) is used as-is (DR-011).
 - Compilation NEVER runs on the main thread. Surface compile errors readably without crashing the preview. Both chips are active and switch the engine (FR-054).
 
 ### LaTeX packages — hybrid resolver, bundle + fetch-and-cache (DR-011)
 LaTeX is not self-contained. Resolve missing packages on the engine's kpathsea miss in order: **(1) bundled core in OPFS → (2) OPFS fetch-cache → (3) remote on-demand server → (4) offline-miss: named "package `X` unavailable offline" diagnostic.** Transitive deps resolve automatically (each miss re-enters the loop).
-- Point `setTexliveEndpoint('/papr-tex/')` at a **Service Worker route** (`service-worker/papr-tex.ts`) that runs the resolver. DO NOT fork the engine.
+- Point the engine's **`remoteEndpoint` compile option** at `/papr-tex/`, a **Service Worker route** (`service-worker/papr-tex.ts`) that runs the resolver — on a kpathsea miss the engine issues a sync XHR `GET /papr-tex/{kpseFormat}/{filename}`. DO NOT fork the engine.
+- Resolver hardening: **validate responses (content-type/magic bytes) — NEVER trust a bare 200** (SPA fallbacks return `index.html` for missing files); 404 non-package probes fast (kpathsea also probes `.aux`/`.vf`; the engine keeps a persistent miss list).
 - Newly fetched packages write through to OPFS via `tex-cache-repo` (app-global `texCache`, keyed by `path`+`tlVersion`); dedupe in-flight requests for the same path.
-- The bundled core is produced by `scripts/build-tex-core.ts` (run with bun), pinned to a TeX Live version; it downloads + unpacks to OPFS on first LaTeX use (one-time, show progress).
-- Remote endpoint is **configurable in settings**; honour offline (named error + "retry when online"), never a silent failure.
+- The bundled core is produced by `scripts/build-tex-core.ts` (run with bun), pinned to a TeX Live version; it downloads on first LaTeX use (one-time, ~123 MB uncompressed — serve compressed, show progress) into the engine's `EM_PRELOAD_CACHE`.
+- The remote tier is **papr's own published static store** (no public TeX Live on-demand server exists), also produced by `build-tex-core.ts` (files addressable as `{kpseFormat}/{filename}`), hostable on any static host/CDN. The endpoint is **configurable in settings**; honour offline (named error + "retry when online"), never a silent failure.
 - Keep the local-first promise honest: *documents* are always fully local; only LaTeX *package resolution* may touch network. Show the one networked moment ("Fetching `tikz`… needs network"). Typst is unaffected and fully local.
 
 ### Math input — keep LaTeX and Typst math separate (DR-006)
@@ -220,9 +221,10 @@ The wireframe wears a deliberate hand-drawn "sketch skin" that is a fidelity sig
 - Never import heavy deps (Excalidraw, typst.ts, pdf.js, MathLive, paged.js, docx) at top level — always lazy-load.
 - Never store HTML in the database — always ProseMirror JSON (or UTF-8 for typeset files).
 - Never fork Excalidraw — use the npm package and its API.
-- Never fork the LaTeX engine — point `setTexliveEndpoint('/papr-tex/')` at the Service Worker resolver instead (DR-011).
+- Never fork the LaTeX engine — point its `remoteEndpoint` option at the `/papr-tex/` Service Worker resolver instead (DR-011).
 - Never build a LaTeX↔Typst **math** transpiler (DR-006). (Building the LaTeX *typesetting engine* IS in scope — DR-009.)
-- Never resolve or fetch LaTeX packages outside the `/papr-tex/` resolver + `tex-cache-repo`; never put `texCache` blobs in IndexedDB (OPFS only).
+- Never resolve or fetch LaTeX packages outside the `/papr-tex/` resolver + `tex-cache-repo`; never put `texCache` blobs in IndexedDB (OPFS only — the engine's own `EM_PRELOAD_CACHE` for the bundled core is the sole accepted exception, DR-011).
+- Never fetch Typst fonts (or any typeset asset) from a CDN at runtime — bundle/self-host them; typst.ts's default CDN font loading must be disabled (FR-050).
 - Never misrepresent the local-first promise: documents are always local; only LaTeX package resolution may touch network, and that moment must be visible.
 - Never use html2canvas/jspdf rasterization for text PDF export — use paged.js / native engine PDF.
 - Never pull React into the main bundle or use it outside the lazy Excalidraw panel.
@@ -247,4 +249,4 @@ The wireframe wears a deliberate hand-drawn "sketch skin" that is a fidelity sig
 
 ## Future (post-MVP, do NOT build now)
 - **LaTeX is IN scope for v1** (DR-009) — both engines ship. The only post-MVP fallback is the disabled "coming soon" chip, used *only* if LaTeX integration threatens the launch date.
-- **Collaboration (DR-008):** if pursued, prefer a CRDT document model from the start (Yjs + y-prosemirror + y-indexeddb, or evaluate Loro) so sync is "add a provider," not a rewrite. Server = Hocuspocus (runs on Bun). Keep auth (Lucia or Supabase) fully separate — the editor must work logged-out.
+- **Collaboration (DR-008 — decided: Path A, defer):** the MVP document model stays plain ProseMirror JSON. Guardrails that keep later adoption cheap: all content reads/writes behind `document-repo`; no features against PM history internals beyond standard undo/redo commands; one `documents` row = one future `Y.Doc` boundary. Migration is a mechanical one-time transform (`prosemirrorJSONToYDoc`) through the repository layer. If pursued: Yjs + y-prosemirror + y-indexeddb; server = Hocuspocus (runs on Bun). Keep auth (Lucia or Supabase) fully separate — the editor must work logged-out.
