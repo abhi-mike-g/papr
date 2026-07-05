@@ -1,0 +1,99 @@
+@import 'tailwindcss';
+/* Comfortaa is self-hosted via @fontsource — no CDN fonts at runtime. */
+@import '@fontsource/comfortaa/400.css';
+@import '@fontsource/comfortaa/500.css';
+@import '@fontsource/comfortaa/700.css';
+
+/*
+ * Canonical design tokens (Design.md §2). Tailwind handles layout/spacing;
+ * color/type ALWAYS go through these custom properties — no ad-hoc hex values
+ * anywhere else. Theme switch = data-theme on <html> (FR-121).
+ */
+:root {
+	--bg: #f6f4ee;
+	--surface: #fbfaf6;
+	--fill: #ece9e1;
+	--border: #c5c2b8;
+	--text: #2c2a26;
+	--text-soft: #5a574f;
+	--accent: #2f6db0;
+	--accent-soft: #bfd4ea;
+	--marker: rgba(255, 209, 71, 0.55);
+
+	--status-todo: #b3543e;
+	--status-drafting: #2f6db0;
+	--status-needs-edit: #c98a3c;
+	--status-complete: #5f8d6a;
+	--status-idea: rgba(255, 209, 71, 0.9);
+
+	/* mono = machine/data, Comfortaa = human/content */
+	--font-ui: 'Comfortaa', ui-rounded, system-ui, sans-serif;
+	--font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+
+	--fs-100: 0.6875rem;
+	--fs-200: 0.75rem;
+	--fs-300: 0.875rem;
+	--fs-400: 1rem;
+	--fs-500: 1.25rem;
+	--fs-600: 1.5rem;
+	--lh-tight: 1.2;
+	--lh-normal: 1.5;
+	--lh-loose: 1.75;
+
+	/* production radius is symmetric — the wireframe wobble is skin-only */
+	--radius-sm: 4px;
+	--radius: 6px;
+	--radius-lg: 10px;
+	--shadow-1: 0 1px 3px rgb(0 0 0 / 0.08);
+	--shadow-2: 0 4px 14px rgb(0 0 0 / 0.12);
+}
+
+/* Dark theme overrides the SAME names (Design.md §2). Values are the
+   provisional dark "ink" palette pending the visual-design pass. */
+[data-theme='dark'] {
+	--bg: #211f1c;
+	--surface: #2a2823;
+	--fill: #333028;
+	--border: #4c483e;
+	--text: #eae7de;
+	--text-soft: #a8a496;
+	--accent: #74a5d8;
+	--accent-soft: #31567e;
+	--marker: rgba(255, 209, 71, 0.3);
+
+	--status-todo: #cd7259;
+	--status-drafting: #74a5d8;
+	--status-needs-edit: #d9a55c;
+	--status-complete: #82b18d;
+
+	--shadow-1: 0 1px 3px rgb(0 0 0 / 0.4);
+	--shadow-2: 0 4px 14px rgb(0 0 0 / 0.5);
+}
+
+html,
+body {
+	height: 100%;
+}
+
+body {
+	background: var(--bg);
+	color: var(--text);
+	font-family: var(--font-ui);
+	font-size: var(--fs-300);
+	line-height: var(--lh-normal);
+}
+
+/* Visible focus everywhere (NFR-04); never removed without replacement. */
+:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		transition-duration: 0.01ms !important;
+		animation-duration: 0.01ms !important;
+	}
+}

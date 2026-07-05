@@ -1,0 +1,38 @@
+import { expect, test } from '@playwright/test';
+
+test('shell boots: toolbar, status bar and durability indicator render', async ({ page }) => {
+	await page.goto('/');
+	await expect(page.getByRole('heading', { name: 'papr' })).toBeVisible();
+	// The indicator must reflect the ACTUAL persist() result (FR-111) — any
+	// resolved state is fine, but it must never stay in 'checking'.
+	const durability = page.getByTestId('durability');
+	await expect(durability).toBeVisible();
+	await expect(durability).not.toHaveAttribute('data-state', 'checking');
+	await expect(durability).toContainText('saved locally');
+});
+
+test('theme toggles via data-theme and persists across reload (FR-121)', async ({ page }) => {
+	await page.goto('/');
+	await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+
+	await page.getByTestId('theme-toggle').click();
+	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+	await page.reload();
+	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+	// back to light for a clean slate
+	await page.getByTestId('theme-toggle').click();
+	await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+});
+
+test('workspace shell shows the four pane types on a deep link (NFR-05)', async ({ page }) => {
+	// Deep link must be served by the SPA fallback (adapter-static, DR-001).
+	await page.goto('/project/00000000-0000-0000-0000-000000000000');
+	await expect(page.getByTestId('rail')).toBeVisible();
+	await expect(page.getByTestId('side-pane')).toBeVisible();
+	await expect(page.getByTestId('main-pane')).toBeVisible();
+	await expect(page.getByTestId('inspector-pane')).toBeVisible();
+	await expect(page.getByTestId('project-not-found')).toBeVisible();
+	await expect(page.getByTestId('word-count')).toContainText('words');
+});

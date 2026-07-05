@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# papr pre-commit: type check + lint + persistence-boundary guard (FR-110).
+# Installed via `git config core.hooksPath .githooks` (done by postinstall).
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+echo "pre-commit · persistence boundary"
+./scripts/check-persistence-boundary.sh
+
+echo "pre-commit · svelte-check"
+bun run check
+
+echo "pre-commit · lint"
+bun run lint
