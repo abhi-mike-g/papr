@@ -1,7 +1,11 @@
 import { db } from './db';
 import { deleteTree } from './opfs';
+import { createDocument, listDocumentsByProject, updateDocument } from './document-repo';
 import {
 	newProjectId,
+	type DocumentContent,
+	type DocumentId,
+	type DocumentRecord,
 	type FolderId,
 	type ProjectId,
 	type ProjectRecord,
@@ -50,6 +54,64 @@ export async function updateProject(
 /** Mark a project as recently used (bumps updatedAt). */
 export async function touchProject(id: ProjectId): Promise<void> {
 	await db.projects.update(id, { updatedAt: Date.now() });
+}
+
+function cloneContent(content: DocumentContent): DocumentContent {
+	// UTF-8 source is immutable; ProseMirror JSON is deep-cloned so the copy and
+	// original never share a subtree.
+	return typeof content === 'string' ? content : structuredClone(content);
+}
+
+/**
+ * Duplicate a project and deep-copy its documents (FR-004). The document tree is
+ * rebuilt parent-before-child through `document-repo` (remapping `parentId`), so
+ * copying referenced OPFS blobs (diagrams/assets) is a natural per-record
+ * extension here once those phases land — nothing writes storage directly.
+ */
+export async function duplicateProject(id: ProjectId): Promise<ProjectRecord> {
+	const original = await db.projects.get(id);
+	if (!original) throw new Error(`duplicateProject: no project ${id}`);
+
+	const copy = await createProject({
+		name: `${original.name} (copy)`,
+		type: original.type,
+		folderId: original.folderId,
+		tags: [...original.tags],
+		metadata: structuredClone(original.metadata)
+	});
+
+	const docs = await listDocumentsByProject(original.id);
+	const childrenOf = new Map<DocumentId | null, DocumentRecord[]>();
+	for (const doc of docs) {
+		const siblings = childrenOf.get(doc.parentId) ?? [];
+		siblings.push(doc);
+		childrenOf.set(doc.parentId, siblings);
+	}
+
+	async function copyLevel(originalParent: DocumentId | null, newParent: DocumentId | null) {
+		const siblings = (childrenOf.get(originalParent) ?? []).sort((a, b) => a.order - b.order);
+		for (const source of siblings) {
+			const created = await createDocument({
+				projectId: copy.id,
+				parentId: newParent,
+				title: source.title,
+				type: source.type,
+				engine: source.engine,
+				content: cloneContent(source.content),
+				order: source.order
+			});
+			// createDocument seeds fresh metadata; carry the source's over.
+			await updateDocument(created.id, {
+				synopsis: source.synopsis,
+				label: source.label,
+				status: source.status
+			});
+			await copyLevel(source.id, created.id);
+		}
+	}
+	await copyLevel(null, null);
+
+	return copy;
 }
 
 /**

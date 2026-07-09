@@ -3,7 +3,8 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
 
-export default defineConfig({
+// `mode` is 'test' under Vitest, 'production'/'development' for build/dev.
+export default defineConfig(({ mode }) => ({
 	plugins: [
 		tailwindcss(),
 		sveltekit({
@@ -20,8 +21,13 @@ export default defineConfig({
 			adapter: adapter({ fallback: 'index.html' })
 		})
 	],
+	// Under Vitest only, resolve Svelte's browser build so component tests can
+	// mount() in jsdom (the server build has no mount). Scoped to test mode so the
+	// real static build is untouched; node persistence tests don't import the
+	// Svelte runtime, so this doesn't affect them.
+	resolve: mode === 'test' ? { conditions: ['browser'] } : {},
 	test: {
 		include: ['src/**/*.test.ts'],
 		setupFiles: ['src/tests/setup.ts']
 	}
-});
+}));

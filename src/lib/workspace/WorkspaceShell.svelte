@@ -19,7 +19,9 @@
 		side,
 		main,
 		inspector,
-		mode = null as string | null
+		mode = null as string | null,
+		wordCount = null as number | null,
+		cursor = null as string | null
 	}: {
 		title?: string;
 		railItems?: RailItem[];
@@ -27,6 +29,8 @@
 		main?: Snippet;
 		inspector?: Snippet;
 		mode?: string | null;
+		wordCount?: number | null;
+		cursor?: string | null;
 	} = $props();
 
 	let sideCollapsed = $state(false);
@@ -114,7 +118,7 @@
 			{/if}
 		</Splitpanes>
 	</div>
-	<StatusBar {mode} />
+	<StatusBar {mode} {wordCount} {cursor} />
 </div>
 
 <style>

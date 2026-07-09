@@ -40,12 +40,19 @@
 	--lh-normal: 1.5;
 	--lh-loose: 1.75;
 
+	/* Editor page measure — a user setting (FR-121); read as a token, never a
+	   literal. The visual/settings pass makes it adjustable. */
+	--measure: 46rem;
+
 	/* production radius is symmetric — the wireframe wobble is skin-only */
 	--radius-sm: 4px;
 	--radius: 6px;
 	--radius-lg: 10px;
 	--shadow-1: 0 1px 3px rgb(0 0 0 / 0.08);
 	--shadow-2: 0 4px 14px rgb(0 0 0 / 0.12);
+
+	/* Modal scrim — tokenized so overlays don't hard-code an alpha hex. */
+	--scrim: rgb(0 0 0 / 0.45);
 }
 
 /* Dark theme overrides the SAME names (Design.md §2). Values are the
