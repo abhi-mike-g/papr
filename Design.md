@@ -7,7 +7,7 @@
 > - Every screen lists the **`FR-###`** (from `ARCHITECTURE.md`) it satisfies, so design ↔ behaviour ↔ module are traceable end to end.
 > - The interactive wireframe `papr wireframes v2 (standalone).html` is the **visual reference**; this document is its written, buildable specification. Where they differ, **this document wins** (the wireframe lags edits).
 >
-> **Status:** living spec, iteration v5 (Phase 0 findings applied; LaTeX engine + licensing finalized — see `ARCHITECTURE.md` DR-005/008/009/011). Source of truth for layout & interaction; **not** for final visual styling (see §1, the durable/skin split). Last updated 2026-07-05.
+> **Status:** living spec, iteration v5 (Phase 0 findings applied; LaTeX engine + licensing finalized — see `ARCHITECTURE.md` DR-005/008/009/011). Source of truth for layout & interaction; **not** for final visual styling (see §1, the durable/skin split). Last updated 2026-07-10.
 
 ---
 
@@ -65,6 +65,27 @@ Production theming = **Tailwind for layout/spacing + CSS custom properties for t
 | `needs-edit` | `--status-needs-edit` | `#c98a3c` (`--warn`) | needs editing |
 | `complete` | `--status-complete` | `#5f8d6a` (`--good`) | done |
 | (label-only) | `--status-idea` | `rgba(255,209,71,.9)` | idea/POV accent (yellow/purple in labels) |
+
+### Dark theme (provisional — pending the visual-design pass, §10)
+Dark mode overrides the **same token names** via `[data-theme='dark']` on `<html>`. The values below are the provisional "ink" palette shipped in `src/app.css` (Phase 1) so the theme toggle (FR-121) has a real dark surface to switch to — they are **not final**. The visual-design pass (§10) owns the production dark palette and will replace these while keeping the token names. `--status-idea` is unchanged from light; the type scale, radii, and font tokens are theme-independent.
+
+| Token | Provisional dark value |
+|---|---|
+| `--bg` | `#211f1c` |
+| `--surface` | `#2a2823` |
+| `--fill` | `#333028` |
+| `--border` | `#4c483e` |
+| `--text` | `#eae7de` |
+| `--text-soft` | `#a8a496` |
+| `--accent` | `#74a5d8` |
+| `--accent-soft` | `#31567e` |
+| `--marker` | `rgba(255,209,71,.3)` |
+| `--status-todo` | `#cd7259` |
+| `--status-drafting` | `#74a5d8` |
+| `--status-needs-edit` | `#d9a55c` |
+| `--status-complete` | `#82b18d` |
+| `--shadow-1` | `0 1px 3px rgb(0 0 0 / .4)` |
+| `--shadow-2` | `0 4px 14px rgb(0 0 0 / .5)` |
 
 ### Typography
 - **UI + content face:** **Comfortaa** (300–700). In production it remains the brand/interface face; it is *not* a wireframe-only choice. (If a future visual pass swaps the content face for readability, that's a tokened change — `--font-ui` / `--font-content`.)
@@ -294,6 +315,7 @@ Applies to every screen/component:
 | **5.0** | **SDD pass** | Added durable/skin split (§1), canonical tokens (§2), component states (§4), interaction patterns (§5), per-screen specs with FR traceability + acceptance + a11y (§6–7). Reconciled with `ARCHITECTURE.md` DR-010 (project types→modes) |
 | **5.1** | **Dual typesetting engines finalized** | DR-009 decided: ship **both Typst and LaTeX** in v1, user-selectable. SCR-05 generalized to a two-engine typeset mode with first-use download / fetching-package / offline-missing states; LaTeX chip now active (CMP-13); +New chooser enables LaTeX (CMP-16, SCR-02). Aligns with new DR-005/DR-011 and FR-054–058 |
 | **5.2** | **Phase 0 findings applied (spec v5, 2026-07-05)** | LaTeX engine finalized: `texlyre-busytex` (BusyTeX family, TeX Live 2026; SwiftLaTeX is dead). SCR-05 first-use download cites ~123 MB uncompressed and makes the progress UX mandatory; LaTeX debounce ~800–1000 ms from spike timings (Typst stays ~300 ms); default LaTeX template ships `lmodern` + `[T1]{fontenc}`. Typst fonts self-hosted (FR-050). DR-008 decided (Path A — defer). papr licensed AGPL-3.0-or-later. Aligned with `ARCHITECTURE.md` v5 |
+| **5.3** | **Provisional dark palette recorded (§2, 2026-07-10)** | Documented the `[data-theme='dark']` token values actually implemented in `src/app.css` during Phase 1, explicitly marked provisional — the visual-design pass (§10) still owns the production dark palette. No behaviour change; records what shipped so the spec and code don't drift |
 
 ---
 
