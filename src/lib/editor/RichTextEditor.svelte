@@ -8,10 +8,13 @@
 	import EditorRibbon from './EditorRibbon.svelte';
 	import SelectionBubble from './SelectionBubble.svelte';
 	import UrlDialog from './UrlDialog.svelte';
+	import SlashMenu from './SlashMenu.svelte';
 	import { createEditorExtensions } from './editor-extensions';
 	import { createDebouncedSaver } from './debounced-saver';
+	import { createSlashController } from './slash-controller.svelte';
 	import { countWords, formatCursor } from './word-count';
 	import { extractOutline, type OutlineEntry } from './outline';
+	import { migrateContent } from './content-migrations';
 	import { saveContent } from '$lib/persistence/document-repo';
 	import type { DocumentId, PmDocJson } from '$lib/shared/types';
 
@@ -43,6 +46,9 @@
 	// Selection bubble (FR-013, CMP-12): viewport coords, or null when hidden.
 	let bubble = $state<{ x: number; y: number } | null>(null);
 	let bubbleLinkDialog = $state<{ href: string } | null>(null);
+
+	// Slash menu (FR-032): the suggestion plugin drives this controller.
+	const slash = createSlashController();
 
 	const saver = createDebouncedSaver<PmDocJson>((content) => saveContent(docId, content));
 
@@ -150,8 +156,9 @@
 	onMount(() => {
 		const instance = new Editor({
 			element: host,
-			extensions: createEditorExtensions(),
-			content: (initialContent as Content | null) ?? undefined,
+			extensions: createEditorExtensions({ slashController: slash }),
+			// On-load migrations keep pre-Phase-4 code blocks intact (FR-061).
+			content: (migrateContent(initialContent) as Content | null) ?? undefined,
 			editorProps: {
 				attributes: {
 					class: 'papr-prose',
@@ -251,6 +258,8 @@
 		</div>
 	</div>
 </div>
+
+<SlashMenu controller={slash} />
 
 {#if features.bubble}
 	<SelectionBubble

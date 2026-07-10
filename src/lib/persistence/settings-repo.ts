@@ -2,6 +2,8 @@ import { db } from './db';
 
 // Well-known settings keys (grow as FRs land; FR-121 theme lives here).
 export const SETTING_THEME = 'theme';
+// Vim mode for code editing surfaces (FR-061; full settings UI is Phase 9).
+export const SETTING_VIM = 'vim';
 
 export async function getSetting<T>(key: string, fallback: T): Promise<T> {
 	const record = await db.settings.get(key);

@@ -7,6 +7,7 @@
 	// use UndoRedo's public commands only (DR-008 guardrail).
 	import type { Editor } from '@tiptap/core';
 	import UrlDialog from './UrlDialog.svelte';
+	import { INSERT_BLOCKS } from './insert-registry';
 
 	let {
 		editor,
@@ -32,7 +33,6 @@
 		orderedList: boolean;
 		taskList: boolean;
 		blockquote: boolean;
-		codeBlock: boolean;
 		alignLeft: boolean;
 		alignCenter: boolean;
 		alignRight: boolean;
@@ -53,7 +53,6 @@
 		orderedList: false,
 		taskList: false,
 		blockquote: false,
-		codeBlock: false,
 		alignLeft: false,
 		alignCenter: false,
 		alignRight: false,
@@ -77,7 +76,6 @@
 			orderedList: e.isActive('orderedList'),
 			taskList: e.isActive('taskList'),
 			blockquote: e.isActive('blockquote'),
-			codeBlock: e.isActive('codeBlock'),
 			alignLeft: e.isActive({ textAlign: 'left' }),
 			alignCenter: e.isActive({ textAlign: 'center' }),
 			alignRight: e.isActive({ textAlign: 'right' }),
@@ -244,18 +242,23 @@
 			onclick: () => run((c) => c.toggleBlockquote())
 		})}
 		{@render btn({
-			label: 'Code block',
-			glyph: '</>',
-			toggle: true,
-			active: active.codeBlock,
-			onclick: () => run((c) => c.toggleCodeBlock())
-		})}
-		{@render btn({
 			label: 'Horizontal rule',
 			glyph: '―',
 			onclick: () => run((c) => c.setHorizontalRule())
 		})}
 		{@render btn({ label: 'Table', glyph: '⊞', onclick: insertTable })}
+		{@render sep()}
+
+		<!-- Block inserts (FR-032) — same registry as the slash menu. -->
+		{#each INSERT_BLOCKS as def (def.id)}
+			{@render btn({
+				label: def.label,
+				glyph: def.glyph,
+				onclick: () => {
+					if (editor) def.insert(editor);
+				}
+			})}
+		{/each}
 	</div>
 
 	<div class="rib-row" data-testid="ribbon-row-2">

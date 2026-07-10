@@ -142,7 +142,10 @@ test('FR-021: each pane collapses independently and persists per project', async
 	await page.getByTestId('collapse-side').click();
 	await expect(page.getByTestId('side-pane')).toHaveCount(0);
 
-	// Collapse state persists per project (FR-021 AC).
+	// Collapse state persists per project (FR-021 AC). The save is a
+	// fire-and-forget IndexedDB write with no UI signal, and navigation aborts
+	// pending transactions — give it a beat to commit before reloading.
+	await page.waitForTimeout(250);
 	await page.reload();
 	await expect(page.getByTestId('doc-editor')).toBeVisible();
 	await expect(page.getByTestId('side-pane')).toHaveCount(0);
