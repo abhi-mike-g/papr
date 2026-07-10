@@ -25,7 +25,11 @@ test('FR-011: the ribbon has two always-visible rows whose controls track select
 	await expect(bold).toHaveAttribute('aria-pressed', 'false');
 	await page.getByTestId('doc-editor').click();
 	await page.keyboard.type('styled');
-	await page.keyboard.press('Shift+Home');
+	// Select the whole block through ProseMirror's own pointer path (a native
+	// Shift+Home races PM's async selectionchange sync in headless Chromium),
+	// and gate on the bubble — it appearing IS the selection state change.
+	await page.getByTestId('doc-editor').locator('p', { hasText: 'styled' }).click({ clickCount: 3 });
+	await expect(page.getByTestId('selection-bubble')).toBeVisible();
 	await bold.click();
 	await expect(bold).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.getByTestId('doc-editor').locator('strong')).toHaveText('styled');
@@ -76,7 +80,14 @@ test('FR-013: selection bubble appears on selection, applies marks, Esc dismisse
 	const bubble = page.getByTestId('selection-bubble');
 	await expect(bubble).toBeHidden();
 
-	await page.keyboard.press('Shift+Home');
+	// Triple-click selects the block via ProseMirror's synchronous pointer
+	// handling — deterministic where a synthetic Shift+Home races the async
+	// native-selection sync. (The bubble itself is modality-agnostic: it
+	// reacts to PM selectionUpdate, whatever produced the selection.)
+	await page
+		.getByTestId('doc-editor')
+		.locator('p', { hasText: 'bubble me' })
+		.click({ clickCount: 3 });
 	await expect(bubble).toBeVisible();
 
 	await page.getByTestId('bubble-bold').click();

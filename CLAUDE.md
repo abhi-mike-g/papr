@@ -31,7 +31,8 @@ papr is built spec-first. Two companion docs are the source of truth; this file 
 - `bun run preview` — Preview production build
 - `bun run check` — Run svelte-check for type errors
 - `bun run lint` — ESLint + Prettier check
-- `bun test` — Vitest unit tests
+- `bun run test` — Vitest unit tests
+- Never bare `bun test` — that invokes Bun's built-in runner (no Vitest config: no fake-indexeddb, no jsdom, no vi.stubGlobal) and wrongly picks up the Playwright specs.
 - `bun run test:e2e` — Playwright end-to-end tests
 
 ## Architecture
