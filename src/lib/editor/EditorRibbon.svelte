@@ -6,6 +6,7 @@
 	// reactive Svelte value). Commands are the standard TipTap chain — undo/redo
 	// use UndoRedo's public commands only (DR-008 guardrail).
 	import type { Editor } from '@tiptap/core';
+	import UrlDialog from './UrlDialog.svelte';
 
 	let { editor, tick = 0 }: { editor: Editor | null; tick?: number } = $props();
 
@@ -86,22 +87,30 @@
 		fn(editor.chain().focus()).run();
 	}
 
-	function setLink() {
+	// Link/image URLs are collected via token-styled modals (CMP-16 modal
+	// conventions), not window.prompt. `linkDialog.href` carries the existing
+	// link so editing can prefill and clearing is offered.
+	let linkDialog = $state<{ href: string } | null>(null);
+	let imageDialog = $state(false);
+
+	function openLinkDialog() {
 		if (!editor) return;
-		const prev = editor.getAttributes('link').href as string | undefined;
-		const url = window.prompt('Link URL', prev ?? 'https://');
-		if (url === null) return;
-		if (url === '') {
-			editor.chain().focus().extendMarkRange('link').unsetLink().run();
-			return;
-		}
-		editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
+		linkDialog = { href: (editor.getAttributes('link').href as string | undefined) ?? '' };
 	}
 
-	function addImage() {
-		if (!editor) return;
-		const url = window.prompt('Image URL');
-		if (url) editor.chain().focus().setImage({ src: url }).run();
+	function applyLink(url: string) {
+		run((c) => c.extendMarkRange('link').setLink({ href: url }));
+		linkDialog = null;
+	}
+
+	function clearLink() {
+		run((c) => c.extendMarkRange('link').unsetLink());
+		linkDialog = null;
+	}
+
+	function applyImage(url: string) {
+		run((c) => c.setImage({ src: url }));
+		imageDialog = false;
 	}
 
 	function insertTable() {
@@ -305,10 +314,37 @@
 	})}
 	{@render sep()}
 
-	{@render btn({ label: 'Link', glyph: '🔗', toggle: true, active: active.link, onclick: setLink })}
-	{@render btn({ label: 'Image', glyph: '🖼', onclick: addImage })}
+	{@render btn({
+		label: 'Link',
+		glyph: '🔗',
+		toggle: true,
+		active: active.link,
+		onclick: openLinkDialog
+	})}
+	{@render btn({ label: 'Image', glyph: '🖼', onclick: () => (imageDialog = true) })}
 	{@render btn({ label: 'Table', glyph: '⊞', onclick: insertTable })}
 </div>
+
+{#if linkDialog}
+	<UrlDialog
+		title={linkDialog.href ? 'Edit link' : 'Add link'}
+		label="Link URL"
+		initial={linkDialog.href}
+		confirmLabel={linkDialog.href ? 'Save' : 'Add link'}
+		onSubmit={applyLink}
+		onClear={linkDialog.href ? clearLink : undefined}
+		onClose={() => (linkDialog = null)}
+	/>
+{/if}
+{#if imageDialog}
+	<UrlDialog
+		title="Insert image"
+		label="Image URL"
+		confirmLabel="Insert"
+		onSubmit={applyImage}
+		onClose={() => (imageDialog = false)}
+	/>
+{/if}
 
 <style>
 	.rib-btn {
