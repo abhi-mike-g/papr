@@ -8,7 +8,16 @@
 	import type { Editor } from '@tiptap/core';
 	import UrlDialog from './UrlDialog.svelte';
 
-	let { editor, tick = 0 }: { editor: Editor | null; tick?: number } = $props();
+	let {
+		editor,
+		tick = 0,
+		onToggleZen
+	}: {
+		editor: Editor | null;
+		tick?: number;
+		/** When provided, the ribbon shows the ⛶ zen toggle (FR-014, INT-03). */
+		onToggleZen?: () => void;
+	} = $props();
 
 	interface ActiveState {
 		bold: boolean;
@@ -150,179 +159,198 @@
 	<span class="rib-sep" aria-hidden="true"></span>
 {/snippet}
 
+<!-- Two-row ribbon (FR-011, CMP-05 ribbon variant): row 1 = history + block
+     structure, row 2 = inline marks + alignment + inserts. Always visible. -->
 <div
-	class="flex flex-wrap items-center gap-0.5 border-b px-2 py-1"
+	class="border-b"
 	style="background: var(--surface); border-color: var(--border);"
 	role="toolbar"
 	aria-label="Formatting"
 	data-testid="editor-ribbon"
 >
-	{@render btn({
-		label: 'Undo',
-		glyph: '↶',
-		onclick: () => run((c) => c.undo()),
-		enabled: canUndo
-	})}
-	{@render btn({
-		label: 'Redo',
-		glyph: '↷',
-		onclick: () => run((c) => c.redo()),
-		enabled: canRedo
-	})}
-	{@render sep()}
+	<div class="rib-row" data-testid="ribbon-row-1">
+		{@render btn({
+			label: 'Undo',
+			glyph: '↶',
+			onclick: () => run((c) => c.undo()),
+			enabled: canUndo
+		})}
+		{@render btn({
+			label: 'Redo',
+			glyph: '↷',
+			onclick: () => run((c) => c.redo()),
+			enabled: canRedo
+		})}
+		{@render sep()}
 
-	{@render btn({
-		label: 'Paragraph',
-		glyph: '¶',
-		toggle: true,
-		active: active.paragraph,
-		onclick: () => run((c) => c.setParagraph())
-	})}
-	{@render btn({
-		label: 'Heading 1',
-		glyph: 'H1',
-		toggle: true,
-		active: active.h1,
-		onclick: () => run((c) => c.toggleHeading({ level: 1 }))
-	})}
-	{@render btn({
-		label: 'Heading 2',
-		glyph: 'H2',
-		toggle: true,
-		active: active.h2,
-		onclick: () => run((c) => c.toggleHeading({ level: 2 }))
-	})}
-	{@render btn({
-		label: 'Heading 3',
-		glyph: 'H3',
-		toggle: true,
-		active: active.h3,
-		onclick: () => run((c) => c.toggleHeading({ level: 3 }))
-	})}
-	{@render sep()}
+		{@render btn({
+			label: 'Paragraph',
+			glyph: '¶',
+			toggle: true,
+			active: active.paragraph,
+			onclick: () => run((c) => c.setParagraph())
+		})}
+		{@render btn({
+			label: 'Heading 1',
+			glyph: 'H1',
+			toggle: true,
+			active: active.h1,
+			onclick: () => run((c) => c.toggleHeading({ level: 1 }))
+		})}
+		{@render btn({
+			label: 'Heading 2',
+			glyph: 'H2',
+			toggle: true,
+			active: active.h2,
+			onclick: () => run((c) => c.toggleHeading({ level: 2 }))
+		})}
+		{@render btn({
+			label: 'Heading 3',
+			glyph: 'H3',
+			toggle: true,
+			active: active.h3,
+			onclick: () => run((c) => c.toggleHeading({ level: 3 }))
+		})}
+		{@render sep()}
 
-	{@render btn({
-		label: 'Bold',
-		glyph: 'B',
-		toggle: true,
-		active: active.bold,
-		onclick: () => run((c) => c.toggleBold())
-	})}
-	{@render btn({
-		label: 'Italic',
-		glyph: 'I',
-		toggle: true,
-		active: active.italic,
-		onclick: () => run((c) => c.toggleItalic())
-	})}
-	{@render btn({
-		label: 'Underline',
-		glyph: 'U',
-		toggle: true,
-		active: active.underline,
-		onclick: () => run((c) => c.toggleUnderline())
-	})}
-	{@render btn({
-		label: 'Strikethrough',
-		glyph: 'S',
-		toggle: true,
-		active: active.strike,
-		onclick: () => run((c) => c.toggleStrike())
-	})}
-	<label class="rib-color" title="Text colour">
-		<span class="sr-only">Text colour</span>
-		<input type="color" oninput={setColor} {disabled} aria-label="Text colour" />
-	</label>
-	{@render btn({
-		label: 'Clear colour',
-		glyph: 'A⊘',
-		onclick: () => run((c) => c.unsetColor())
-	})}
-	{@render sep()}
+		{@render btn({
+			label: 'Bulleted list',
+			glyph: '•',
+			toggle: true,
+			active: active.bulletList,
+			onclick: () => run((c) => c.toggleBulletList())
+		})}
+		{@render btn({
+			label: 'Ordered list',
+			glyph: '1.',
+			toggle: true,
+			active: active.orderedList,
+			onclick: () => run((c) => c.toggleOrderedList())
+		})}
+		{@render btn({
+			label: 'Task list',
+			glyph: '☑',
+			toggle: true,
+			active: active.taskList,
+			onclick: () => run((c) => c.toggleTaskList())
+		})}
+		{@render sep()}
 
-	{@render btn({
-		label: 'Bulleted list',
-		glyph: '•',
-		toggle: true,
-		active: active.bulletList,
-		onclick: () => run((c) => c.toggleBulletList())
-	})}
-	{@render btn({
-		label: 'Ordered list',
-		glyph: '1.',
-		toggle: true,
-		active: active.orderedList,
-		onclick: () => run((c) => c.toggleOrderedList())
-	})}
-	{@render btn({
-		label: 'Task list',
-		glyph: '☑',
-		toggle: true,
-		active: active.taskList,
-		onclick: () => run((c) => c.toggleTaskList())
-	})}
-	{@render sep()}
+		{@render btn({
+			label: 'Blockquote',
+			glyph: '❝',
+			toggle: true,
+			active: active.blockquote,
+			onclick: () => run((c) => c.toggleBlockquote())
+		})}
+		{@render btn({
+			label: 'Code block',
+			glyph: '</>',
+			toggle: true,
+			active: active.codeBlock,
+			onclick: () => run((c) => c.toggleCodeBlock())
+		})}
+		{@render btn({
+			label: 'Horizontal rule',
+			glyph: '―',
+			onclick: () => run((c) => c.setHorizontalRule())
+		})}
+		{@render btn({ label: 'Table', glyph: '⊞', onclick: insertTable })}
+	</div>
 
-	{@render btn({
-		label: 'Blockquote',
-		glyph: '❝',
-		toggle: true,
-		active: active.blockquote,
-		onclick: () => run((c) => c.toggleBlockquote())
-	})}
-	{@render btn({
-		label: 'Code block',
-		glyph: '</>',
-		toggle: true,
-		active: active.codeBlock,
-		onclick: () => run((c) => c.toggleCodeBlock())
-	})}
-	{@render btn({
-		label: 'Horizontal rule',
-		glyph: '―',
-		onclick: () => run((c) => c.setHorizontalRule())
-	})}
-	{@render sep()}
+	<div class="rib-row" data-testid="ribbon-row-2">
+		{@render btn({
+			label: 'Bold',
+			glyph: 'B',
+			toggle: true,
+			active: active.bold,
+			onclick: () => run((c) => c.toggleBold())
+		})}
+		{@render btn({
+			label: 'Italic',
+			glyph: 'I',
+			toggle: true,
+			active: active.italic,
+			onclick: () => run((c) => c.toggleItalic())
+		})}
+		{@render btn({
+			label: 'Underline',
+			glyph: 'U',
+			toggle: true,
+			active: active.underline,
+			onclick: () => run((c) => c.toggleUnderline())
+		})}
+		{@render btn({
+			label: 'Strikethrough',
+			glyph: 'S',
+			toggle: true,
+			active: active.strike,
+			onclick: () => run((c) => c.toggleStrike())
+		})}
+		<label class="rib-color" title="Text colour">
+			<span class="sr-only">Text colour</span>
+			<input type="color" oninput={setColor} {disabled} aria-label="Text colour" />
+		</label>
+		{@render btn({
+			label: 'Clear colour',
+			glyph: 'A⊘',
+			onclick: () => run((c) => c.unsetColor())
+		})}
+		{@render sep()}
 
-	{@render btn({
-		label: 'Align left',
-		glyph: '⇤',
-		toggle: true,
-		active: active.alignLeft,
-		onclick: () => run((c) => c.setTextAlign('left'))
-	})}
-	{@render btn({
-		label: 'Align centre',
-		glyph: '↔',
-		toggle: true,
-		active: active.alignCenter,
-		onclick: () => run((c) => c.setTextAlign('center'))
-	})}
-	{@render btn({
-		label: 'Align right',
-		glyph: '⇥',
-		toggle: true,
-		active: active.alignRight,
-		onclick: () => run((c) => c.setTextAlign('right'))
-	})}
-	{@render btn({
-		label: 'Justify',
-		glyph: '☰',
-		toggle: true,
-		active: active.alignJustify,
-		onclick: () => run((c) => c.setTextAlign('justify'))
-	})}
-	{@render sep()}
+		{@render btn({
+			label: 'Align left',
+			glyph: '⇤',
+			toggle: true,
+			active: active.alignLeft,
+			onclick: () => run((c) => c.setTextAlign('left'))
+		})}
+		{@render btn({
+			label: 'Align centre',
+			glyph: '↔',
+			toggle: true,
+			active: active.alignCenter,
+			onclick: () => run((c) => c.setTextAlign('center'))
+		})}
+		{@render btn({
+			label: 'Align right',
+			glyph: '⇥',
+			toggle: true,
+			active: active.alignRight,
+			onclick: () => run((c) => c.setTextAlign('right'))
+		})}
+		{@render btn({
+			label: 'Justify',
+			glyph: '☰',
+			toggle: true,
+			active: active.alignJustify,
+			onclick: () => run((c) => c.setTextAlign('justify'))
+		})}
+		{@render sep()}
 
-	{@render btn({
-		label: 'Link',
-		glyph: '🔗',
-		toggle: true,
-		active: active.link,
-		onclick: openLinkDialog
-	})}
-	{@render btn({ label: 'Image', glyph: '🖼', onclick: () => (imageDialog = true) })}
-	{@render btn({ label: 'Table', glyph: '⊞', onclick: insertTable })}
+		{@render btn({
+			label: 'Link',
+			glyph: '🔗',
+			toggle: true,
+			active: active.link,
+			onclick: openLinkDialog
+		})}
+		{@render btn({ label: 'Image', glyph: '🖼', onclick: () => (imageDialog = true) })}
+		{#if onToggleZen}
+			<span class="grow" aria-hidden="true"></span>
+			<button
+				type="button"
+				class="rib-btn"
+				aria-label="Zen mode"
+				title="Zen mode (distraction-free)"
+				data-testid="zen-toggle"
+				{disabled}
+				onclick={onToggleZen}
+			>
+				⛶
+			</button>
+		{/if}
+	</div>
 </div>
 
 {#if linkDialog}
@@ -347,6 +375,19 @@
 {/if}
 
 <style>
+	.rib-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.125rem;
+		padding: 0.2rem 0.5rem;
+	}
+	.rib-row + .rib-row {
+		border-top: 1px solid var(--border);
+	}
+	.grow {
+		flex: 1;
+	}
 	.rib-btn {
 		display: inline-flex;
 		align-items: center;

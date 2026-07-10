@@ -6,6 +6,7 @@ import {
 	getDocument,
 	listChildren,
 	listDocumentsByProject,
+	moveDocument,
 	saveContent,
 	updateDocument
 } from './document-repo';
@@ -88,6 +89,69 @@ describe('document-repo', () => {
 		expect(loaded?.synopsis).toBe('setup');
 		expect(loaded?.label).toBe('pov-anna');
 		expect(loaded?.status).toBe('drafting');
+	});
+
+	describe('moveDocument (FR-024)', () => {
+		async function makeTree() {
+			const p = await makeProject();
+			const a = await createDocument({ projectId: p.id, title: 'A', type: 'chapter' });
+			const b = await createDocument({ projectId: p.id, title: 'B', type: 'chapter' });
+			const c = await createDocument({ projectId: p.id, title: 'C', type: 'chapter' });
+			return { p, a, b, c };
+		}
+
+		it('reorders siblings and renumbers order contiguously', async () => {
+			const { p, c } = await makeTree();
+			await moveDocument(p.id, c.id, null, 0);
+			const roots = await listChildren(p.id, null);
+			expect(roots.map((d) => d.title)).toEqual(['C', 'A', 'B']);
+			expect(roots.map((d) => d.order)).toEqual([0, 1, 2]);
+		});
+
+		it('nests: updates parentId and compacts the old sibling list', async () => {
+			const { p, a, b } = await makeTree();
+			await moveDocument(p.id, b.id, a.id, 0);
+			const roots = await listChildren(p.id, null);
+			expect(roots.map((d) => d.title)).toEqual(['A', 'C']);
+			expect(roots.map((d) => d.order)).toEqual([0, 1]);
+			const children = await listChildren(p.id, a.id);
+			expect(children.map((d) => d.title)).toEqual(['B']);
+			expect(children[0].parentId).toBe(a.id);
+		});
+
+		it('unnests back to the root at a given position', async () => {
+			const { p, a, b } = await makeTree();
+			await moveDocument(p.id, b.id, a.id, 0);
+			await moveDocument(p.id, b.id, null, 1);
+			const roots = await listChildren(p.id, null);
+			expect(roots.map((d) => d.title)).toEqual(['A', 'B', 'C']);
+			expect(await listChildren(p.id, a.id)).toHaveLength(0);
+		});
+
+		it('clamps an out-of-range index to the end', async () => {
+			const { p, a } = await makeTree();
+			await moveDocument(p.id, a.id, null, 99);
+			const roots = await listChildren(p.id, null);
+			expect(roots.map((d) => d.title)).toEqual(['B', 'C', 'A']);
+		});
+
+		it('rejects moving a document into itself or its own descendant', async () => {
+			const { p, a, b } = await makeTree();
+			await moveDocument(p.id, b.id, a.id, 0);
+			await expect(moveDocument(p.id, a.id, a.id, 0)).rejects.toThrow();
+			await expect(moveDocument(p.id, a.id, b.id, 0)).rejects.toThrow();
+			// Tree unchanged after the rejected moves.
+			expect((await listChildren(p.id, a.id)).map((d) => d.title)).toEqual(['B']);
+			expect((await listChildren(p.id, null)).map((d) => d.title)).toEqual(['A', 'C']);
+		});
+
+		it('a reorder survives reload (order is persisted, not in-memory)', async () => {
+			const { p, c } = await makeTree();
+			await moveDocument(p.id, c.id, null, 0);
+			// Fresh read from the database, as after a page reload.
+			const fresh = await listDocumentsByProject(p.id);
+			expect(fresh.filter((d) => d.parentId === null).map((d) => d.title)).toEqual(['C', 'A', 'B']);
+		});
 	});
 
 	it('deleteDocument removes descendants and their snapshots', async () => {

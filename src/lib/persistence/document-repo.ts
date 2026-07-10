@@ -87,6 +87,53 @@ export async function saveContent(id: DocumentId, content: DocumentContent): Pro
 	await db.documents.update(id, { content });
 }
 
+/**
+ * Move a document to a new parent and/or sibling position (FR-024): sets
+ * `parentId`, renumbers `order` in both the old and new sibling lists, all in
+ * one transaction. Rejects moves into the document's own subtree.
+ */
+export async function moveDocument(
+	projectId: ProjectId,
+	id: DocumentId,
+	newParentId: DocumentId | null,
+	newIndex: number
+): Promise<void> {
+	if (newParentId === id) throw new Error('cannot move a document into itself');
+	await db.transaction('rw', db.documents, async () => {
+		const docs = await db.documents.where('projectId').equals(projectId).toArray();
+		const byId = new Map(docs.map((d) => [d.id, d]));
+		const moving = byId.get(id);
+		if (!moving) throw new Error('document not found');
+		let ancestor = newParentId ? byId.get(newParentId) : undefined;
+		while (ancestor) {
+			if (ancestor.id === id) throw new Error('cannot move a document into its own descendant');
+			ancestor = ancestor.parentId ? byId.get(ancestor.parentId) : undefined;
+		}
+
+		const siblingsOf = (parentId: DocumentId | null) =>
+			docs.filter((d) => d.parentId === parentId && d.id !== id).sort((a, b) => a.order - b.order);
+
+		const updates: { id: DocumentId; patch: Partial<DocumentRecord> }[] = [];
+		const target = siblingsOf(newParentId);
+		target.splice(Math.max(0, Math.min(newIndex, target.length)), 0, moving);
+		target.forEach((doc, order) => {
+			if (doc.id === id) {
+				if (moving.parentId !== newParentId || moving.order !== order)
+					updates.push({ id, patch: { parentId: newParentId, order } });
+			} else if (doc.order !== order) {
+				updates.push({ id: doc.id, patch: { order } });
+			}
+		});
+		if (moving.parentId !== newParentId) {
+			// Compact the hole left in the old sibling list.
+			siblingsOf(moving.parentId).forEach((doc, order) => {
+				if (doc.order !== order) updates.push({ id: doc.id, patch: { order } });
+			});
+		}
+		await Promise.all(updates.map((u) => db.documents.update(u.id, u.patch)));
+	});
+}
+
 /** Delete a document, its snapshots, and (recursively) its descendants. */
 export async function deleteDocument(id: DocumentId): Promise<void> {
 	await db.transaction('rw', [db.documents, db.snapshots], async () => {

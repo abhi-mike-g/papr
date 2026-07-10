@@ -1,13 +1,15 @@
 <script lang="ts">
 	// The workspace layout (NFR-05, Design.md §3): rail · side · main ·
 	// inspector between a toolbar and the status bar. Side panes collapse to
-	// the rail (INT-02 — per-project persistence of collapse state arrives
-	// with FR-021 in Phase 3).
+	// the rail independently (INT-02); when `persistId` is set, collapse state
+	// persists per project through the settings repo (FR-021).
 	import type { Snippet } from 'svelte';
 	import { Pane, Splitpanes } from 'svelte-splitpanes';
 	import Rail from './Rail.svelte';
 	import StatusBar from './StatusBar.svelte';
 	import Toolbar from './Toolbar.svelte';
+	import { loadPaneState, savePaneState } from './pane-state';
+	import type { ProjectId } from '$lib/shared/types';
 	import type { RailItem } from './types';
 
 	let {
@@ -21,7 +23,9 @@
 		inspector,
 		mode = null as string | null,
 		wordCount = null as number | null,
-		cursor = null as string | null
+		cursor = null as string | null,
+		persistId = null as ProjectId | null,
+		toolbarRight = undefined as Snippet | undefined
 	}: {
 		title?: string;
 		railItems?: RailItem[];
@@ -31,14 +35,36 @@
 		mode?: string | null;
 		wordCount?: number | null;
 		cursor?: string | null;
+		/** Project id to persist pane collapse state under (FR-021). */
+		persistId?: ProjectId | null;
+		toolbarRight?: Snippet;
 	} = $props();
 
 	let sideCollapsed = $state(false);
 	let inspectorCollapsed = $state(false);
+
+	$effect(() => {
+		if (!persistId) return;
+		const id = persistId;
+		void loadPaneState(id).then((saved) => {
+			// Ignore a stale load if the project changed underneath.
+			if (persistId !== id) return;
+			sideCollapsed = saved.side;
+			inspectorCollapsed = saved.inspector;
+		});
+	});
+
+	function setCollapsed(pane: 'side' | 'inspector', collapsed: boolean) {
+		if (pane === 'side') sideCollapsed = collapsed;
+		else inspectorCollapsed = collapsed;
+		if (persistId) {
+			void savePaneState(persistId, { side: sideCollapsed, inspector: inspectorCollapsed });
+		}
+	}
 </script>
 
 <div class="flex h-full flex-col">
-	<Toolbar {title} />
+	<Toolbar {title} right={toolbarRight} />
 	<div class="flex min-h-0 grow">
 		<Rail items={railItems} activeId="workspace" />
 		<Splitpanes theme="papr" class="min-w-0 grow">
@@ -56,7 +82,8 @@
 							class="absolute bottom-1 left-1 h-6 w-6 rounded-[var(--radius-sm)]"
 							style="color: var(--text-soft);"
 							aria-label="Collapse side pane"
-							onclick={() => (sideCollapsed = true)}
+							data-testid="collapse-side"
+							onclick={() => setCollapsed('side', true)}
 						>
 							⟨
 						</button>
@@ -76,7 +103,8 @@
 							class="absolute bottom-1 left-1 z-10 h-6 w-6 rounded-[var(--radius-sm)]"
 							style="color: var(--text-soft);"
 							aria-label="Expand side pane"
-							onclick={() => (sideCollapsed = false)}
+							data-testid="expand-side"
+							onclick={() => setCollapsed('side', false)}
 						>
 							⟩
 						</button>
@@ -87,7 +115,8 @@
 							class="absolute right-1 bottom-1 z-10 h-6 w-6 rounded-[var(--radius-sm)]"
 							style="color: var(--text-soft);"
 							aria-label="Expand inspector"
-							onclick={() => (inspectorCollapsed = false)}
+							data-testid="expand-inspector"
+							onclick={() => setCollapsed('inspector', false)}
 						>
 							⟨
 						</button>
@@ -109,7 +138,8 @@
 							class="absolute right-1 bottom-1 h-6 w-6 rounded-[var(--radius-sm)]"
 							style="color: var(--text-soft);"
 							aria-label="Collapse inspector"
-							onclick={() => (inspectorCollapsed = true)}
+							data-testid="collapse-inspector"
+							onclick={() => setCollapsed('inspector', true)}
 						>
 							⟩
 						</button>

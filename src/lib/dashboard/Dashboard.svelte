@@ -12,7 +12,7 @@
 	import NewChooser from './NewChooser.svelte';
 	import CardContextMenu, { type MenuAction } from './CardContextMenu.svelte';
 	import RenameDialog from './RenameDialog.svelte';
-	import ConfirmDialog from './ConfirmDialog.svelte';
+	import ConfirmDialog from '$lib/shared/ConfirmDialog.svelte';
 	import OrganizeDialog from './OrganizeDialog.svelte';
 	import { filterProjects } from './filter';
 	import {
