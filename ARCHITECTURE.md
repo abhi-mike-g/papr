@@ -424,6 +424,7 @@ Capability → FRs → primary Screen(s) → owning Module(s).
 **Out of scope (MVP):** accounts/auth, real-time collaboration, cloud sync, comments/mentions, notifications, org workspaces (DR-008).
 **Licensing:** papr is **AGPL-3.0-or-later** — single license, no dual licensing, no CLA (inbound = outbound). The engine dependency `texlyre-busytex` (AGPL-3.0-or-later) is used as-is (DR-011).
 **Watch-items:** LaTeX engine integration risk (if it threatens launch, fall back to a disabled chip per DR-009 — a generic schedule escape hatch only); first-use LaTeX download size + operating the papr-published package store (DR-011, NFR-07); typst.ts cadence vs upstream (DR-005); large-document performance (NFR-06).
+**Known debt:** PM-keyboard deletion of an `excalidrawEmbed` orphans its `diagrams` record (a NodeView cannot distinguish delete from unmount). Resolved by a Phase 9 GC sweep: on project open/export, diff `diagrams` ownerRefs against embed ids present in the project's documents; clean orphans older than a grace window (undo-safe).
 
 ---
 
