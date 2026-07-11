@@ -66,6 +66,7 @@ function makeProps(overrides: {
 		editor,
 		updateAttributes: vi.fn(),
 		deleteNode: vi.fn(),
+		selectSelf: vi.fn(),
 		exitAfter: vi.fn(),
 		exitBefore: vi.fn()
 	} satisfies BlockViewProps;

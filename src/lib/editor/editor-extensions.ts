@@ -13,6 +13,7 @@ import { Color, TextStyle } from '@tiptap/extension-text-style';
 import type { Extensions } from '@tiptap/core';
 import { PaprCodeBlock } from './extensions/code-block/code-block-node';
 import { PaprMathBlock } from './extensions/math-block/math-block-node';
+import { ExcalidrawEmbed } from './extensions/diagram/diagram-embed-node';
 import { SlashMenu } from './extensions/slash-menu';
 import type { SlashController } from './slash-controller.svelte';
 
@@ -32,10 +33,11 @@ export function createEditorExtensions(options: EditorExtensionOptions = {}): Ex
 			codeBlock: false,
 			link: { openOnClick: false, autolink: true, HTMLAttributes: { rel: 'noopener noreferrer' } }
 		}),
-		// Custom blocks (FR-060/061) — nodes are light; payloads lazy-load in
-		// their views (NFR-01).
+		// Custom blocks (FR-060/061, FR-044) — nodes are light; payloads
+		// lazy-load in their views (NFR-01).
 		PaprCodeBlock,
 		PaprMathBlock,
+		ExcalidrawEmbed,
 		SlashMenu.configure({ controller: options.slashController ?? null }),
 		Placeholder.configure({ placeholder: 'Start writing…' }),
 		// Text colour needs TextStyle as its carrier mark.

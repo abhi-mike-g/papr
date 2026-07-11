@@ -7,6 +7,7 @@
 import { mount, unmount, type Component } from 'svelte';
 import type { Editor, NodeViewRenderer } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
+import { NodeSelection } from '@tiptap/pm/state';
 
 export interface BlockState {
 	node: PMNode;
@@ -19,6 +20,8 @@ export interface BlockViewProps {
 	editor: Editor;
 	updateAttributes(attrs: Record<string, unknown>, options?: { history?: boolean }): void;
 	deleteNode(): void;
+	/** Node-select this block in the outer editor (click-to-select widgets). */
+	selectSelf(): void;
 	/** Place the caret right after the node, back in the outer editor. */
 	exitAfter(): void;
 	/** Place the caret right before the node. */
@@ -58,6 +61,14 @@ export function svelteNodeView(component: Component<BlockViewProps>): NodeViewRe
 				if (pos === undefined) return;
 				editor.view.dispatch(editor.state.tr.delete(pos, pos + block.node.nodeSize));
 				editor.commands.focus();
+			},
+			selectSelf() {
+				const pos = getPos();
+				if (pos === undefined) return;
+				editor.view.dispatch(
+					editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, pos))
+				);
+				editor.view.focus();
 			},
 			exitAfter() {
 				const pos = getPos();

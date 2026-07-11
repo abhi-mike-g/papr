@@ -4,7 +4,9 @@ import { newDiagramId, type DiagramId, type DiagramRecord } from '$lib/shared/ty
 
 /**
  * Persist an Excalidraw scene (and optional SVG thumbnail) to OPFS, keeping
- * only refs in the record (FR-045). Upserts by diagram id.
+ * only refs in the record (FR-045). Upserts by diagram id; without an id it
+ * reuses the owner's existing record (one record per ownerRef — a project id
+ * or an excalidrawEmbed node id) so concurrent first saves can't duplicate.
  */
 export async function saveScene(input: {
 	id?: DiagramId;
@@ -12,7 +14,10 @@ export async function saveScene(input: {
 	scene: Blob;
 	thumbnail?: Blob;
 }): Promise<DiagramRecord> {
-	const id = input.id ?? newDiagramId();
+	const id =
+		input.id ??
+		(await db.diagrams.where('ownerRef').equals(input.ownerRef).first())?.id ??
+		newDiagramId();
 	const sceneRef = `diagrams/${id}/scene`;
 	const thumbnailRef = `diagrams/${id}/thumbnail`;
 
@@ -47,6 +52,25 @@ export async function getThumbnailBlob(id: DiagramId): Promise<Blob | null> {
 	const record = await db.diagrams.get(id);
 	if (!record?.thumbnail) return null;
 	return readBlob(record.thumbnail);
+}
+
+/** Embed views look up by node id (FR-044) — resolve owner → thumbnail. */
+export async function getThumbnailBlobByOwner(ownerRef: string): Promise<Blob | null> {
+	const record = await getDiagramByOwner(ownerRef);
+	if (!record?.thumbnail) return null;
+	return readBlob(record.thumbnail);
+}
+
+export async function getSceneBlobByOwner(ownerRef: string): Promise<Blob | null> {
+	const record = await getDiagramByOwner(ownerRef);
+	if (!record) return null;
+	return readBlob(record.sceneRef);
+}
+
+/** Deleting an embed node cleans its record and OPFS blobs (FR-044). */
+export async function deleteDiagramByOwner(ownerRef: string): Promise<void> {
+	const record = await getDiagramByOwner(ownerRef);
+	if (record) await deleteDiagram(record.id);
 }
 
 export async function deleteDiagram(id: DiagramId): Promise<void> {

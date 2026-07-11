@@ -15,6 +15,8 @@
 	import { countWords, formatCursor } from './word-count';
 	import { extractOutline, type OutlineEntry } from './outline';
 	import { migrateContent } from './content-migrations';
+	import DiagramDock from '$lib/diagram/DiagramDock.svelte';
+	import { closeDiagramDock } from '$lib/diagram/dock.svelte';
 	import { saveContent } from '$lib/persistence/document-repo';
 	import type { DocumentId, PmDocJson } from '$lib/shared/types';
 
@@ -222,6 +224,9 @@
 			window.removeEventListener('pagehide', flushNow);
 			window.removeEventListener('keydown', onKey);
 			void saver.flush();
+			// The draw-alongside pane belongs to this document's embeds — it
+			// must not outlive a document switch (its canvas flushes on destroy).
+			closeDiagramDock();
 			instance.destroy();
 			editor = null;
 		};
@@ -234,28 +239,33 @@
 		tick={selectionTick}
 		onToggleZen={features.zen ? () => toggleZen() : undefined}
 	/>
-	<div
-		class="editor-scroll min-h-0 grow overflow-auto"
-		class:zen
-		data-testid="editor-scroll"
-		onscroll={() => updateBubble()}
-		style="background: var(--bg);"
-	>
-		{#if zen}
-			<button
-				type="button"
-				class="zen-exit"
-				aria-label="Exit zen mode"
-				title="Exit zen mode (Esc)"
-				data-testid="zen-exit"
-				onclick={() => (zen = false)}
-			>
-				⤢
-			</button>
-		{/if}
-		<div class="editor-page">
-			<div bind:this={host}></div>
+	<!-- Horizontal split: the document plus, when open, the draw-alongside
+	     diagram pane (FR-042) — the editor itself never unmounts. -->
+	<div class="flex min-h-0 min-w-0 grow">
+		<div
+			class="editor-scroll min-h-0 min-w-0 grow overflow-auto"
+			class:zen
+			data-testid="editor-scroll"
+			onscroll={() => updateBubble()}
+			style="background: var(--bg);"
+		>
+			{#if zen}
+				<button
+					type="button"
+					class="zen-exit"
+					aria-label="Exit zen mode"
+					title="Exit zen mode (Esc)"
+					data-testid="zen-exit"
+					onclick={() => (zen = false)}
+				>
+					⤢
+				</button>
+			{/if}
+			<div class="editor-page">
+				<div bind:this={host}></div>
+			</div>
 		</div>
+		<DiagramDock />
 	</div>
 </div>
 

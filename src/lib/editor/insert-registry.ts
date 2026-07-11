@@ -32,8 +32,15 @@ export const INSERT_BLOCKS: InsertBlockDef[] = [
 		glyph: '∑',
 		keywords: ['math', 'latex', 'equation', 'formula', 'katex'],
 		insert: (editor) => editor.chain().focus().insertMathBlock().run()
+	},
+	{
+		id: 'diagram',
+		label: 'Diagram',
+		description: 'Excalidraw sketch, embedded inline',
+		glyph: '◇',
+		keywords: ['diagram', 'excalidraw', 'sketch', 'draw', 'canvas', 'figure'],
+		insert: (editor) => editor.chain().focus().insertDiagram().run()
 	}
-	// Phase 5 registers: { id: 'diagram', … } (FR-042)
 ];
 
 /** Case-insensitive filter over id, label, and keywords (FR-032 slash menu). */

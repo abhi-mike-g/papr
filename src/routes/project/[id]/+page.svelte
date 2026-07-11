@@ -1,23 +1,24 @@
 <script lang="ts">
 	// Workspace route: /project/[id] dispatches the main-pane mode by project
-	// type (DR-010, FR-003). note → SCR-03, book → SCR-04; typst, latex and
-	// diagram render labeled mode stubs until their phases (6/5).
+	// type (DR-010, FR-003). note → SCR-03, book → SCR-04, diagram → SCR-06;
+	// typst and latex render labeled mode stubs until Phase 6.
 	import { page } from '$app/state';
 	import { getProject } from '$lib/persistence/project-repo';
 	import WorkspaceShell from '$lib/workspace/WorkspaceShell.svelte';
 	import NoteMode from '$lib/editor/NoteMode.svelte';
 	import BookMode from '$lib/editor/BookMode.svelte';
+	import DiagramMode from '$lib/diagram/DiagramMode.svelte';
 	import type { ProjectId, ProjectType } from '$lib/shared/types';
 
 	const projectId = $derived(page.params.id as ProjectId);
 
-	// note & book own their workspace; these three render labeled stubs.
+	// note, book & diagram own their workspace; the typeset pair render stubs.
 	const modeStubs: Record<ProjectType, string> = {
 		note: '',
 		book: '',
+		diagram: '',
 		typst: 'Typeset IDE, Typst engine (SCR-05) — Phase 6',
-		latex: 'Typeset IDE, LaTeX engine (SCR-05) — Phase 6',
-		diagram: 'Excalidraw canvas (SCR-06) — Phase 5'
+		latex: 'Typeset IDE, LaTeX engine (SCR-05) — Phase 6'
 	};
 </script>
 
@@ -60,6 +61,10 @@
 	{:else if project.type === 'book'}
 		{#key project.id}
 			<BookMode {project} />
+		{/key}
+	{:else if project.type === 'diagram'}
+		{#key project.id}
+			<DiagramMode {project} />
 		{/key}
 	{:else}
 		<WorkspaceShell title={project.name} mode={project.type}>

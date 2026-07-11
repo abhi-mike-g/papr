@@ -177,7 +177,11 @@ test('NFR-01: the dashboard loads neither CodeMirror nor MathLive/KaTeX code', a
 	const MARKERS: Record<string, string> = {
 		codemirror: 'cm-scroller',
 		mathlive: 'ML__',
-		katex: 'katex-display'
+		katex: 'katex-display',
+		// Phase 5: the Excalidraw island (and its React runtime) is just as
+		// lazy — its own positive control lives in diagram.test.ts.
+		excalidraw: 'excalidraw-wysiwyg',
+		react: 'Minified React error'
 	};
 	const loads: Promise<{ url: string; body: string }>[] = [];
 	page.on('response', (response) => {
@@ -191,9 +195,9 @@ test('NFR-01: the dashboard loads neither CodeMirror nor MathLive/KaTeX code', a
 		);
 	});
 
-	const expectMarkers = async (present: boolean, where: string) => {
+	const expectMarkers = async (present: boolean, where: string, markers = MARKERS) => {
 		const bodies = await Promise.all(loads);
-		for (const [lib, marker] of Object.entries(MARKERS)) {
+		for (const [lib, marker] of Object.entries(markers)) {
 			const hits = bodies.filter(({ body }) => body.includes(marker)).map(({ url }) => url);
 			if (present) {
 				expect(hits.length, `${lib} should have loaded after ${where}`).toBeGreaterThan(0);
@@ -228,5 +232,9 @@ test('NFR-01: the dashboard loads neither CodeMirror nor MathLive/KaTeX code', a
 	await page.keyboard.type('e^x');
 	await page.getByTestId('doc-editor').locator('p').first().click();
 	await expect(page.getByTestId('math-rendered').locator('.katex')).toBeVisible();
-	await expectMarkers(true, 'inserting code + math blocks');
+	await expectMarkers(true, 'inserting code + math blocks', {
+		codemirror: MARKERS.codemirror,
+		mathlive: MARKERS.mathlive,
+		katex: MARKERS.katex
+	});
 });
