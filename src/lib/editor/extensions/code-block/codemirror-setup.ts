@@ -14,10 +14,13 @@ export interface CodeEditorOptions {
 	doc: string;
 	readOnly: boolean;
 	onChange(doc: string): void;
-	/** Caret left the block: boundary arrows or Escape. */
-	onExit(direction: 'up' | 'down' | 'escape'): void;
+	/**
+	 * Caret left the block: boundary arrows or Escape. Omit both callbacks for
+	 * standalone editors (the typeset IDE) — no boundary keymap is installed.
+	 */
+	onExit?(direction: 'up' | 'down' | 'escape'): void;
 	/** Backspace in an empty document — delete the block. */
-	onDeleteEmpty(): void;
+	onDeleteEmpty?(): void;
 }
 
 export interface CodeEditorHandle {
@@ -77,43 +80,48 @@ export function createCodeEditor(options: CodeEditorOptions): CodeEditorHandle {
 	const vim = new Compartment();
 	const readOnly = new Compartment();
 
-	const boundaryKeys = keymap.of([
-		{
-			key: 'Escape',
-			run: () => {
-				options.onExit('escape');
-				return true;
-			}
-		},
-		{
-			key: 'ArrowDown',
-			run: (view) => {
-				const { state } = view;
-				const line = state.doc.lineAt(state.selection.main.head);
-				if (line.number !== state.doc.lines) return false;
-				options.onExit('down');
-				return true;
-			}
-		},
-		{
-			key: 'ArrowUp',
-			run: (view) => {
-				const { state } = view;
-				const line = state.doc.lineAt(state.selection.main.head);
-				if (line.number !== 1) return false;
-				options.onExit('up');
-				return true;
-			}
-		},
-		{
-			key: 'Backspace',
-			run: (view) => {
-				if (view.state.doc.length > 0) return false;
-				options.onDeleteEmpty();
-				return true;
-			}
-		}
-	]);
+	const onExit = options.onExit;
+	const onDeleteEmpty = options.onDeleteEmpty;
+	const boundaryKeys =
+		onExit && onDeleteEmpty
+			? keymap.of([
+					{
+						key: 'Escape',
+						run: () => {
+							onExit('escape');
+							return true;
+						}
+					},
+					{
+						key: 'ArrowDown',
+						run: (view) => {
+							const { state } = view;
+							const line = state.doc.lineAt(state.selection.main.head);
+							if (line.number !== state.doc.lines) return false;
+							onExit('down');
+							return true;
+						}
+					},
+					{
+						key: 'ArrowUp',
+						run: (view) => {
+							const { state } = view;
+							const line = state.doc.lineAt(state.selection.main.head);
+							if (line.number !== 1) return false;
+							onExit('up');
+							return true;
+						}
+					},
+					{
+						key: 'Backspace',
+						run: (view) => {
+							if (view.state.doc.length > 0) return false;
+							onDeleteEmpty();
+							return true;
+						}
+					}
+				])
+			: [];
 
 	const view = new EditorView({
 		parent: options.parent,

@@ -28,3 +28,14 @@ playwright-report/
 
 # Synced from node_modules by scripts/sync-excalidraw-assets.ts (DR-004)
 /static/excalidraw-assets/
+/static/typst-assets/
+
+# LaTeX engine + package store (DR-011), all produced by
+# scripts/build-tex-core.ts: vendor/ holds the pinned texlyre-busytex release
+# archive (store build inputs); static/busytex/ is the runtime subset;
+# static/tex-store/ is the dev/e2e store fixture; dist-tex-store/ is the
+# publishable full store. None of this ~800 MB belongs in git.
+/vendor/
+/static/busytex/
+/static/tex-store/
+/dist-tex-store/

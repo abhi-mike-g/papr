@@ -1,25 +1,17 @@
 <script lang="ts">
 	// Workspace route: /project/[id] dispatches the main-pane mode by project
-	// type (DR-010, FR-003). note → SCR-03, book → SCR-04, diagram → SCR-06;
-	// typst and latex render labeled mode stubs until Phase 6.
+	// type (DR-010, FR-003). note → SCR-03, book → SCR-04, diagram → SCR-06,
+	// typst/latex → SCR-05 (one typeset mode, two engines — DR-005).
 	import { page } from '$app/state';
 	import { getProject } from '$lib/persistence/project-repo';
 	import WorkspaceShell from '$lib/workspace/WorkspaceShell.svelte';
 	import NoteMode from '$lib/editor/NoteMode.svelte';
 	import BookMode from '$lib/editor/BookMode.svelte';
 	import DiagramMode from '$lib/diagram/DiagramMode.svelte';
-	import type { ProjectId, ProjectType } from '$lib/shared/types';
+	import TypesetMode from '$lib/typeset/TypesetMode.svelte';
+	import type { ProjectId } from '$lib/shared/types';
 
 	const projectId = $derived(page.params.id as ProjectId);
-
-	// note, book & diagram own their workspace; the typeset pair render stubs.
-	const modeStubs: Record<ProjectType, string> = {
-		note: '',
-		book: '',
-		diagram: '',
-		typst: 'Typeset IDE, Typst engine (SCR-05) — Phase 6',
-		latex: 'Typeset IDE, LaTeX engine (SCR-05) — Phase 6'
-	};
 </script>
 
 {#await getProject(projectId)}
@@ -67,29 +59,8 @@
 			<DiagramMode {project} />
 		{/key}
 	{:else}
-		<WorkspaceShell title={project.name} mode={project.type}>
-			{#snippet side()}
-				<div class="p-3" style="color: var(--text-soft); font-size: var(--fs-200);">
-					File tree (Phase 6)
-				</div>
-			{/snippet}
-			{#snippet main()}
-				<div class="flex h-full items-center justify-center p-6">
-					<div
-						class="rounded-[var(--radius-lg)] border p-6 text-center"
-						style="background: var(--surface); border-color: var(--border);"
-						data-testid="mode-stub"
-					>
-						<p class="mb-1 font-bold">{project.name}</p>
-						<p style="color: var(--text-soft);">{modeStubs[project.type]}</p>
-					</div>
-				</div>
-			{/snippet}
-			{#snippet inspector()}
-				<div class="p-3" style="color: var(--text-soft); font-size: var(--fs-200);">
-					Nothing selected
-				</div>
-			{/snippet}
-		</WorkspaceShell>
+		{#key project.id}
+			<TypesetMode {project} />
+		{/key}
 	{/if}
 {/await}

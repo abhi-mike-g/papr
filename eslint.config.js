@@ -12,7 +12,11 @@ export default ts.config(
 			'node_modules/',
 			'docs/',
 			'test-results/',
-			'playwright-report/'
+			'playwright-report/',
+			// Synced/vendored artifacts, never authored here (DR-004/DR-011):
+			'static/',
+			'vendor/',
+			'dist-tex-store/'
 		]
 	},
 	js.configs.recommended,

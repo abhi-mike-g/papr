@@ -1,0 +1,83 @@
+// @vitest-environment jsdom
+// SCR-05 compile-state affordances: booting (one-time download, mandatory
+// progress), compiling shimmer vs "pass n", fetching-package, diagnostics
+// panel (readable, preview intact), offline package miss + retry (FR-058).
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import PreviewPane from './PreviewPane.svelte';
+import type { EngineStatus, TypesetDiagnostic } from './engine';
+
+afterEach(cleanup);
+
+function renderPane(over: {
+	svg?: string | null;
+	status?: EngineStatus;
+	diagnostics?: TypesetDiagnostic[];
+	onRetry?: () => void;
+}) {
+	return render(PreviewPane, {
+		props: {
+			svg: over.svg ?? null,
+			status: over.status ?? { kind: 'idle' },
+			diagnostics: over.diagnostics ?? [],
+			onRetry: over.onRetry
+		}
+	});
+}
+
+describe('PreviewPane states (SCR-05)', () => {
+	it('booting: shows the one-time download label and progress', () => {
+		renderPane({
+			status: {
+				kind: 'booting',
+				label: 'Downloading LaTeX core (~123 MB, one time)…',
+				progress: 0.4
+			}
+		});
+		const banner = screen.getByTestId('engine-booting');
+		expect(banner.textContent).toContain('Downloading LaTeX core');
+		expect(banner.textContent).toContain('40%');
+	});
+
+	it('compiling without a pass: shimmer (Typst-fast engines)', () => {
+		renderPane({ status: { kind: 'compiling' } });
+		expect(screen.getByTestId('compiling').querySelector('.shimmerline')).toBeTruthy();
+	});
+
+	it('compiling with a pass: the "Compiling… pass n" affordance (FR-055)', () => {
+		renderPane({ status: { kind: 'compiling', pass: 2 } });
+		expect(screen.getByTestId('compiling').textContent).toContain('Compiling… pass 2');
+	});
+
+	it('fetching-package: names the package and the network need (FR-056)', () => {
+		renderPane({ status: { kind: 'fetching-package', name: 'tikz' } });
+		expect(screen.getByTestId('fetching-package').textContent).toContain('Fetching tikz');
+		expect(screen.getByTestId('fetching-package').textContent).toContain('needs network');
+	});
+
+	it('diagnostics render readably while the last good preview stays up', () => {
+		renderPane({
+			svg: '<svg data-good="1"></svg>',
+			diagnostics: [
+				{ severity: 'error', message: 'expected expression', file: '/main.typ', range: '2:1' }
+			]
+		});
+		expect(screen.getByTestId('preview-svg').innerHTML).toContain('data-good');
+		const diag = screen.getByTestId('diagnostic');
+		expect(diag.textContent).toContain('expected expression');
+		expect(diag.textContent).toContain('/main.typ:2:1');
+	});
+
+	it('a package-named offline miss offers "retry when online" (FR-058)', async () => {
+		const onRetry = vi.fn();
+		renderPane({
+			diagnostics: [
+				{ severity: 'error', message: "package 'tikz' unavailable offline", pkg: 'tikz' }
+			],
+			onRetry
+		});
+		expect(screen.getByTestId('package-missing').textContent).toContain('tikz');
+		await fireEvent.click(screen.getByTestId('retry-online'));
+		expect(onRetry).toHaveBeenCalled();
+	});
+});
