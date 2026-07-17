@@ -68,6 +68,16 @@ describe('PreviewPane states (SCR-05)', () => {
 		expect(diag.textContent).toContain('/main.typ:2:1');
 	});
 
+	it('an info-only diagnostic still renders — engine notices are never silent', () => {
+		renderPane({
+			diagnostics: [{ severity: 'info', message: 'LaTeX engine support is landing in Phase 6b' }]
+		});
+		const panel = screen.getByTestId('diagnostics-panel');
+		expect(panel.textContent).toContain('landing in Phase 6b');
+		// Not an error: status semantics, not alert.
+		expect(panel.getAttribute('role')).toBe('status');
+	});
+
 	it('a package-named offline miss offers "retry when online" (FR-058)', async () => {
 		const onRetry = vi.fn();
 		renderPane({

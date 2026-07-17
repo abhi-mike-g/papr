@@ -64,8 +64,15 @@
 	</div>
 
 	<div aria-live="polite">
-		{#if errors.length > 0}
-			<div class="diagnostics" role="alert" data-testid="diagnostics-panel">
+		{#if diagnostics.length > 0}
+			<!-- Any diagnostic renders — an engine notice (info) must never be a
+			     silent no-op; only real errors get alert semantics + the red rule. -->
+			<div
+				class="diagnostics"
+				class:calm={errors.length === 0}
+				role={errors.length > 0 ? 'alert' : 'status'}
+				data-testid="diagnostics-panel"
+			>
 				{#if missedPackages.length > 0 && onRetry}
 					<div class="miss-row">
 						<span data-testid="package-missing">
@@ -81,7 +88,12 @@
 					</div>
 				{/if}
 				{#each diagnostics as diag, i (i)}
-					<div class="diag" class:warning={diag.severity === 'warning'} data-testid="diagnostic">
+					<div
+						class="diag"
+						class:warning={diag.severity === 'warning'}
+						class:info={diag.severity === 'info'}
+						data-testid="diagnostic"
+					>
 						<span class="sev mono">{diag.severity}</span>
 						<span class="msg">
 							{diag.message}
@@ -220,6 +232,12 @@
 	}
 	.diag.warning .sev {
 		color: var(--status-needs-edit);
+	}
+	.diag.info .sev {
+		color: var(--status-drafting);
+	}
+	.diagnostics.calm {
+		border-top-color: var(--border);
 	}
 	.msg {
 		white-space: pre-wrap;

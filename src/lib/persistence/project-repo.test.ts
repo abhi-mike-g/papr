@@ -46,6 +46,8 @@ describe('project-repo', () => {
 	it('lists projects most-recently-updated first', async () => {
 		const a = await createProject({ name: 'A', type: 'note' });
 		const b = await createProject({ name: 'B', type: 'typst' });
+		// updatedAt is ms-resolution — outrun B's timestamp or the order ties.
+		await new Promise((r) => setTimeout(r, 2));
 		await updateProject(a.id, { name: 'A2' });
 		const names = (await listProjects()).map((p) => p.name);
 		expect(names).toEqual(['A2', 'B']);
