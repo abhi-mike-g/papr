@@ -28,6 +28,8 @@ export default defineConfig(({ mode }) => ({
 	resolve: mode === 'test' ? { conditions: ['browser'] } : {},
 	test: {
 		include: ['src/**/*.test.ts'],
-		setupFiles: ['src/tests/setup.ts']
+		setupFiles: ['src/tests/setup.ts'],
+		// 8 GB dev box — cap Vitest fan-out (see playwright.config.ts)
+		maxWorkers: 2
 	}
 }));
