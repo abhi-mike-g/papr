@@ -6,7 +6,7 @@
 	// type 'typeset-file' (UTF-8 content, engine field set); saves debounce
 	// 500 ms through document-repo (FR-031 pattern) and compiles debounce per
 	// engine (Typst ~300 ms, LaTeX ~900 ms — DR-005 timings).
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { Pane, Splitpanes } from 'svelte-splitpanes';
 	import FileTree from './FileTree.svelte';
@@ -110,8 +110,13 @@
 		const id = engineId;
 		if (phase !== 'ready') return;
 		const seq = ++engineSeq;
-		engine?.dispose();
-		engine = null;
+		// This effect must depend on engineId/phase ONLY. A tracked read of
+		// `engine` here re-triggers it when the load below assigns the engine,
+		// disposing and reloading forever (worker spawn loop).
+		untrack(() => {
+			engine?.dispose();
+			engine = null;
+		});
 		engineStatus = { kind: 'booting', label: `Loading ${ENGINE_META[id].label} engine…` };
 		void loadEngine(id, {
 			onStatus: (status) => {
@@ -182,7 +187,10 @@
 		const file = files.find((f) => f.id === id);
 		if (!file) return;
 		const seq = ++cmSeq;
-		const doc = sourceOf(file);
+		// Untracked: the editor owns the text once created — its own onChange
+		// writes this buffer key, and a tracked read would tear the editor down
+		// on every keystroke. Recreate only on file switch (activeId/files).
+		const doc = untrack(() => sourceOf(file));
 		const language = languageForFile(file.title);
 		void (async () => {
 			const { createCodeEditor } =

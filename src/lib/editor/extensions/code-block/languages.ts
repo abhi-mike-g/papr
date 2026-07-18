@@ -94,7 +94,9 @@ export const CODE_LANGUAGES: CodeLanguageDef[] = [
 		id: 'typst',
 		label: 'Typst',
 		aliases: ['typ'],
-		load: async () => (await import('codemirror-lang-typst')).typst()
+		// Wrapped: the package's own typst() wedges the editor when the
+		// typst-syntax wasm panics mid-transaction (see typst-resilient.ts).
+		load: async () => (await import('./typst-resilient')).resilientTypst()
 	}
 ];
 

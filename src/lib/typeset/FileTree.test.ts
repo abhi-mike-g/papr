@@ -67,6 +67,18 @@ describe('FileTree (SCR-05, CMP-02 family)', () => {
 		expect(onCreate).toHaveBeenCalledWith('refs.bib');
 	});
 
+	it('Enter followed by the removal blur commits create exactly once', async () => {
+		// Chromium fires blur when the input unmounts after the Enter commit —
+		// without the guard this created the file twice (FR-052 e2e caught it).
+		const { onCreate } = renderTree();
+		await fireEvent.click(screen.getByTestId('file-add'));
+		const input = screen.getByTestId('file-create-input') as HTMLInputElement;
+		input.value = 'chapter.typ';
+		await fireEvent.keyDown(input, { key: 'Enter' });
+		await fireEvent.blur(input);
+		expect(onCreate).toHaveBeenCalledTimes(1);
+	});
+
 	it('inline rename commits on Enter and cancels on Escape', async () => {
 		const { onRename } = renderTree();
 		await fireEvent.click(screen.getAllByTestId('file-rename')[1]);

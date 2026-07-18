@@ -33,13 +33,18 @@
 		el.setSelectionRange(0, dot > 0 ? dot : el.value.length);
 	}
 
+	// Commit guards: Enter commits and unmounts the input, and Chromium then
+	// fires blur on the removed element — without the guard each commit runs
+	// twice (create duplicated the file).
 	function commitRename(id: string, value: string) {
+		if (renamingId !== id) return;
 		renamingId = null;
 		const name = value.trim();
 		if (name) onRename(id, name);
 	}
 
 	function commitCreate(value: string) {
+		if (!creating) return;
 		creating = false;
 		const name = value.trim();
 		if (name) onCreate(name.includes('.') ? name : `${name}${defaultExtension}`);
