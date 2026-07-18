@@ -11,6 +11,11 @@ export default defineConfig({
 		reuseExistingServer: !process.env.CI
 	},
 	use: {
-		baseURL: 'http://localhost:4173'
+		baseURL: 'http://localhost:4173',
+		launchOptions: {
+			// NVIDIA hybrid graphics on this box freezes via GPU-driver memory
+			// starvation; /dev/shm is tight — keep Chromium off both.
+			args: ['--disable-gpu', '--disable-dev-shm-usage']
+		}
 	}
 });
