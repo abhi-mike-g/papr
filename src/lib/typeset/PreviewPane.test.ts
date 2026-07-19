@@ -11,6 +11,7 @@ afterEach(cleanup);
 
 function renderPane(over: {
 	svg?: string | null;
+	pdf?: Uint8Array | null;
 	status?: EngineStatus;
 	diagnostics?: TypesetDiagnostic[];
 	onRetry?: () => void;
@@ -18,6 +19,7 @@ function renderPane(over: {
 	return render(PreviewPane, {
 		props: {
 			svg: over.svg ?? null,
+			pdf: over.pdf ?? null,
 			status: over.status ?? { kind: 'idle' },
 			diagnostics: over.diagnostics ?? [],
 			onRetry: over.onRetry
@@ -76,6 +78,23 @@ describe('PreviewPane states (SCR-05)', () => {
 		expect(panel.textContent).toContain('landing in Phase 6b');
 		// Not an error: status semantics, not alert.
 		expect(panel.getAttribute('role')).toBe('status');
+	});
+
+	it('a PDF result embeds the native PDF via a blob URL (FR-055)', async () => {
+		// jsdom has no blob URLs — stub the pair and assert the lifecycle.
+		const createObjectURL = vi.fn(() => 'blob:mock-pdf');
+		const revokeObjectURL = vi.fn();
+		vi.stubGlobal('URL', Object.assign(Object.create(URL), { createObjectURL, revokeObjectURL }));
+		try {
+			const { unmount } = renderPane({ pdf: new Uint8Array([0x25, 0x50, 0x44, 0x46]) });
+			const frame = screen.getByTestId('preview-pdf');
+			expect(frame.getAttribute('data')).toBe('blob:mock-pdf');
+			expect(frame.getAttribute('type')).toBe('application/pdf');
+			unmount();
+			expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-pdf');
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 
 	it('a package-named offline miss offers "retry when online" (FR-058)', async () => {

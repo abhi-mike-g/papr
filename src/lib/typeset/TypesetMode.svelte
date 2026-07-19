@@ -52,6 +52,8 @@
 	let engineStatus = $state<EngineStatus>({ kind: 'idle' });
 
 	let svg = $state<string | null>(null);
+	/** LaTeX preview path: the engine's native PDF, embedded (DR-005). */
+	let pdfPreview = $state.raw<Uint8Array | null>(null);
 	let diagnostics = $state<TypesetDiagnostic[]>([]);
 	let exporting = $state(false);
 
@@ -102,7 +104,13 @@
 		if (seq !== compileSeq) return; // a newer compile superseded this one
 		diagnostics = result.diagnostics;
 		// The last good preview stays up on errors — never crash it (FR-051).
-		if (result.ok && result.svg) svg = result.svg;
+		if (result.ok && result.svg) {
+			svg = result.svg;
+			pdfPreview = null;
+		} else if (result.ok && result.pdf) {
+			pdfPreview = result.pdf;
+			svg = null;
+		}
 	}
 
 	// ——— engine lifecycle (lazy, NFR-01) ———
@@ -258,6 +266,7 @@
 			files = [...files, record];
 		}
 		svg = null;
+		pdfPreview = null;
 		diagnostics = [];
 		engineId = id;
 		const entry = files.find((f) => f.title === ENGINE_META[id].entryFile);
@@ -358,7 +367,13 @@
 					</div>
 				</Pane>
 				<Pane size={48} minSize={20}>
-					<PreviewPane {svg} status={engineStatus} {diagnostics} onRetry={() => void compile()} />
+					<PreviewPane
+						{svg}
+						pdf={pdfPreview}
+						status={engineStatus}
+						{diagnostics}
+						onRetry={() => void compile()}
+					/>
 				</Pane>
 			</Splitpanes>
 		{:else if phase === 'loading'}

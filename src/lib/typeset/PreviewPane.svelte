@@ -8,11 +8,14 @@
 
 	let {
 		svg,
+		pdf = null,
 		status,
 		diagnostics,
 		onRetry
 	}: {
 		svg: string | null;
+		/** Native PDF bytes (LaTeX engines — DR-005); embedded, not rasterized. */
+		pdf?: Uint8Array | null;
 		status: EngineStatus;
 		diagnostics: TypesetDiagnostic[];
 		/** FR-058 "retry when online" affordance for package misses. */
@@ -23,6 +26,22 @@
 	const missedPackages = $derived([
 		...new Set(diagnostics.filter((d) => d.pkg).map((d) => d.pkg as string))
 	]);
+
+	// Blob URL lifecycle for the embedded PDF: one URL per pdf value, revoked
+	// on replacement/teardown.
+	let pdfUrl = $state<string | null>(null);
+	$effect(() => {
+		const bytes = pdf;
+		if (!bytes) {
+			pdfUrl = null;
+			return;
+		}
+		const url = URL.createObjectURL(
+			new Blob([Uint8Array.from(bytes)], { type: 'application/pdf' })
+		);
+		pdfUrl = url;
+		return () => URL.revokeObjectURL(url);
+	});
 </script>
 
 <div class="preview" data-testid="typeset-preview">
@@ -58,6 +77,21 @@
 				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 				{@html svg}
 			</div>
+		{:else if pdfUrl}
+			<!-- Native engine PDF (selectable text, DR-007) via the browser's
+			     own viewer — no rasterization, no pdf.js weight here. -->
+			<object
+				class="pdf-frame"
+				data={pdfUrl}
+				type="application/pdf"
+				title="Compiled PDF preview"
+				aria-label="Compiled PDF preview"
+				data-testid="preview-pdf"
+			>
+				<p class="hint">
+					The compiled PDF is ready — this browser can't embed it; use Download PDF.
+				</p>
+			</object>
 		{:else if status.kind === 'idle' && errors.length === 0}
 			<p class="hint">The preview appears here after the first compile.</p>
 		{/if}
@@ -185,6 +219,15 @@
 		display: block;
 		width: 100%;
 		height: auto;
+	}
+	.pdf-frame {
+		display: block;
+		width: 100%;
+		height: 100%;
+		min-height: 24rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--surface);
 	}
 	.hint {
 		color: var(--text-soft);

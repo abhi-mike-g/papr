@@ -6,7 +6,7 @@
 	"version": "0.1.0",
 	"type": "module",
 	"scripts": {
-		"sync-assets": "bun scripts/sync-excalidraw-assets.ts && bun scripts/sync-typst-assets.ts",
+		"sync-assets": "bun scripts/sync-excalidraw-assets.ts && bun scripts/sync-typst-assets.ts && bun scripts/sync-busytex-assets.ts && bun scripts/make-tex-store-fixture.ts",
 		"dev": "bun run sync-assets && vite dev",
 		"build": "bun run sync-assets && vite build",
 		"preview": "vite preview",
