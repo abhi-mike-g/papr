@@ -199,6 +199,7 @@ The wireframe wears a deliberate hand-drawn "sketch skin" that is a fidelity sig
 - Use `{#snippet}` blocks, NOT `<slot>`.
 - Component props via `let { prop1, prop2 } = $props()`.
 - Prefer `$effect` over `onMount` for reactive side effects.
+- In `$effect`, never do a tracked read of state that the effect's own async continuation or child callbacks write — this self-retriggers (the Phase 6a engine-spawn and editor-destroy bugs). Wrap such reads in `untrack()` and keep the dependency set explicit and minimal.
 
 ## TypeScript Rules
 - Strict mode, no `any`. Use `unknown` + narrowing.
