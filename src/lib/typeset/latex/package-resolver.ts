@@ -43,6 +43,14 @@ export interface ResolverIo {
 const NON_PACKAGE_PROBE =
 	/\.(aux|log|toc|out|lof|lot|nav|snm|vrb|bbl|blg|idx|ind|ilg|fls|synctex(\.gz)?|vf)$/i;
 
+/**
+ * Shared classifier: also used by scripts/tex-store's request recorder so the
+ * store build and the runtime resolver agree on what is never a store file.
+ */
+export function isNonPackageProbe(name: string): boolean {
+	return NON_PACKAGE_PROBE.test(name);
+}
+
 /** Engine guarantees bare filenames (no '/'), ≤255 chars — reject the rest. */
 function isPlausibleRequest(format: string, name: string): boolean {
 	return /^\d+$/.test(format) && name.length > 0 && name.length <= 255 && !/[/\\]/.test(name);

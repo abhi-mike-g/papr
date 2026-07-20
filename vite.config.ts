@@ -27,7 +27,8 @@ export default defineConfig(({ mode }) => ({
 	// Svelte runtime, so this doesn't affect them.
 	resolve: mode === 'test' ? { conditions: ['browser'] } : {},
 	test: {
-		include: ['src/**/*.test.ts'],
+		// scripts/**: the tex-store build tooling (FR-057) is unit-tested too.
+		include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
 		setupFiles: ['src/tests/setup.ts'],
 		// 8 GB dev box — cap Vitest fan-out (see playwright.config.ts)
 		maxWorkers: 2
