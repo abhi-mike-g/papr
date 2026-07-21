@@ -100,11 +100,13 @@ export async function duplicateProject(id: ProjectId): Promise<ProjectRecord> {
 				content: cloneContent(source.content),
 				order: source.order
 			});
-			// createDocument seeds fresh metadata; carry the source's over.
+			// createDocument seeds fresh metadata; carry the source's over. Label ids
+			// stay valid because the project's metadata (labels) is cloned wholesale.
 			await updateDocument(created.id, {
 				synopsis: source.synopsis,
 				label: source.label,
-				status: source.status
+				status: source.status,
+				...(source.metadata ? { metadata: structuredClone(source.metadata) } : {})
 			});
 			await copyLevel(source.id, created.id);
 		}

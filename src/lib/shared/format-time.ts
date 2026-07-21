@@ -1,6 +1,14 @@
 // Relative "updated" labels for the dashboard cards (CMP-07), shown in mono
 // (machine/data). Pure and time-injectable so it is testable.
 
+/** Absolute timestamp for version cards (CMP-15) — mono, machine/data. */
+export function formatTimestamp(timestamp: number): string {
+	return new Date(timestamp).toLocaleString(undefined, {
+		dateStyle: 'medium',
+		timeStyle: 'short'
+	});
+}
+
 export function formatRelative(timestamp: number, now: number = Date.now()): string {
 	const seconds = Math.max(0, Math.floor((now - timestamp) / 1000));
 	if (seconds < 45) return 'just now';

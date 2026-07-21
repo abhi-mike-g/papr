@@ -13,11 +13,12 @@
 	import ConfirmDialog from '$lib/shared/ConfirmDialog.svelte';
 	import { findNode, flattenVisible, type BinderNode } from './tree';
 	import { BINDER_CONTEXT_KEY, type BinderContext, type TreeMenuAction } from './types';
-	import type { DocStatus, DocumentId } from '$lib/shared/types';
+	import type { DocStatus, DocumentId, ProjectLabel } from '$lib/shared/types';
 
 	let {
 		nodes,
 		activeId,
+		labels = [],
 		onSelect,
 		onMove,
 		onCreate,
@@ -27,6 +28,8 @@
 	}: {
 		nodes: BinderNode[];
 		activeId: DocumentId | null;
+		/** Project label model for CMP-10 label dots (§5). */
+		labels?: ProjectLabel[];
 		onSelect: (id: DocumentId) => void;
 		onMove: (id: DocumentId, parentId: DocumentId | null, index: number) => void;
 		onCreate: (parentId: DocumentId | null, index: number) => void;
@@ -93,7 +96,8 @@
 			menu = { id, x, y };
 		},
 		move: (id, parentId, index) => onMove(id, parentId, index),
-		cycleStatus: (id, next) => onCycleStatus(id, next)
+		cycleStatus: (id, next) => onCycleStatus(id, next),
+		labelFor: (id) => labels.find((label) => label.id === id)
 	});
 
 	function focusRow(id: DocumentId | null | undefined) {

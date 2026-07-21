@@ -1,5 +1,5 @@
 // Local interfaces for the binder tree (CMP-10, FR-024).
-import type { DocStatus, DocumentId, DocumentType } from '$lib/shared/types';
+import type { DocStatus, DocumentId, DocumentType, ProjectLabel } from '$lib/shared/types';
 
 /** Actions offered by the tree context menu. */
 export type TreeMenuAction = 'new-sibling' | 'new-child' | 'rename' | 'delete';
@@ -23,6 +23,8 @@ export interface BinderContext {
 	openMenu(id: DocumentId, x: number, y: number): void;
 	move(id: DocumentId, parentId: DocumentId | null, index: number): void;
 	cycleStatus(id: DocumentId, next: DocStatus): void;
+	/** Resolve a document's label id against the project label model (§5). */
+	labelFor(id: string): ProjectLabel | undefined;
 }
 
 export const BINDER_CONTEXT_KEY = Symbol('binder-context');

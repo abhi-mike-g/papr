@@ -4,6 +4,7 @@
 	// applied by the dnd zone in BinderLevel.
 	import { getContext } from 'svelte';
 	import StatusChip from '$lib/shared/StatusChip.svelte';
+	import { LABEL_COLOR_META } from '$lib/shared/labels';
 	import { BINDER_CONTEXT_KEY, DOC_TYPE_GLYPH, type BinderContext } from './types';
 	import type { BinderNode } from './tree';
 
@@ -11,6 +12,10 @@
 
 	const ctx = getContext<BinderContext>(BINDER_CONTEXT_KEY);
 
+	// Resolved project label; a not-yet-migrated free-text value falls back to
+	// the raw string + default color so nothing vanishes mid-migration.
+	const label = $derived(node.doc.label !== null ? ctx.labelFor(node.doc.label) : undefined);
+	const labelName = $derived(label?.name ?? node.doc.label);
 	const expanded = $derived(ctx.isExpanded(node.id));
 	const active = $derived(ctx.isActive(node.id));
 	const renaming = $derived(ctx.isRenaming(node.id));
@@ -90,11 +95,12 @@
 	{:else}
 		<span class="title" data-testid="binder-title">{node.doc.title}</span>
 	{/if}
-	{#if node.doc.label}
+	{#if node.doc.label !== null}
 		<span
 			class="label-dot"
-			title={`Label: ${node.doc.label}`}
-			aria-label={`Label: ${node.doc.label}`}
+			style="background: {label ? LABEL_COLOR_META[label.color].token : 'var(--marker)'};"
+			title={`Label: ${labelName}`}
+			aria-label={`Label: ${labelName}`}
 			role="img"
 		></span>
 	{/if}

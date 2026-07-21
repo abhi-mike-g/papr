@@ -42,6 +42,7 @@ function makeCtx(overrides: Partial<BinderContext> = {}): BinderContext {
 		openMenu: vi.fn(),
 		move: vi.fn(),
 		cycleStatus: vi.fn(),
+		labelFor: () => undefined,
 		...overrides
 	};
 }
@@ -94,10 +95,22 @@ describe('BinderRow (CMP-10 / FR-024)', () => {
 	});
 
 	it('shows the label dot only when a label is set', () => {
+		// Unmigrated free text falls back to the raw string + default color.
 		renderRow(makeNode({ label: 'pov-anna' }), makeCtx());
 		expect(screen.getByLabelText('Label: pov-anna')).toBeTruthy();
 		cleanup();
 		renderRow(makeNode(), makeCtx());
 		expect(screen.queryByLabelText(/^Label:/)).toBeNull();
+	});
+
+	it('resolves a label id to its name and palette color via context (§5)', () => {
+		renderRow(
+			makeNode({ label: 'lbl-1' }),
+			makeCtx({
+				labelFor: (id) => (id === 'lbl-1' ? { id, name: 'POV', color: 'accent' } : undefined)
+			})
+		);
+		const dot = screen.getByLabelText('Label: POV');
+		expect(dot.getAttribute('style')).toContain('var(--accent)');
 	});
 });

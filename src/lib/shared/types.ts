@@ -43,6 +43,27 @@ export interface ProjectRecord {
 	metadata: Record<string, unknown>;
 }
 
+/**
+ * Label color: a fixed palette of existing tokens (Design.md §2 "Label
+ * palette") — never a new hex.
+ */
+export type LabelColor =
+	'status-todo' | 'status-drafting' | 'status-needs-edit' | 'status-complete' | 'marker' | 'accent';
+
+/** One entry of the project label model, `projects.metadata.labels` (§5). */
+export interface ProjectLabel {
+	id: string;
+	name: string;
+	color: LabelColor;
+}
+
+/** Small per-document view state (§5); optional and non-indexed. */
+export interface DocumentMetadata {
+	/** Corkboard freeform position (FR-072, SCR-10). */
+	corkboard?: { x: number; y: number };
+	[key: string]: unknown;
+}
+
 export interface DocumentRecord {
 	id: DocumentId;
 	projectId: ProjectId;
@@ -56,9 +77,13 @@ export interface DocumentRecord {
 	engine?: TypesetEngine;
 	content: DocumentContent;
 	synopsis: string;
-	/** User-defined colored tag. */
+	/**
+	 * Label id from the project label model (§5). Legacy free-text values are
+	 * migrated to labels on first project load.
+	 */
 	label: string | null;
 	status: DocStatus;
+	metadata?: DocumentMetadata;
 }
 
 export interface DiagramRecord {
