@@ -7,7 +7,7 @@ import { EditorView, keymap, lineNumbers } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { HighlightStyle, bracketMatching, syntaxHighlighting } from '@codemirror/language';
 import { tags } from '@lezer/highlight';
-import { languageById } from './languages';
+import { loadLanguageExtension } from './language-loaders';
 
 export interface CodeEditorOptions {
 	parent: HTMLElement;
@@ -156,8 +156,7 @@ export function createCodeEditor(options: CodeEditorOptions): CodeEditorHandle {
 		view,
 		async setLanguage(id: string) {
 			const seq = ++langSeq;
-			const def = languageById(id);
-			const ext = def?.load ? await def.load() : [];
+			const ext = (await loadLanguageExtension(id)) ?? [];
 			// A newer selection won while this pack loaded — drop this one.
 			if (seq !== langSeq) return;
 			view.dispatch({ effects: language.reconfigure(ext) });

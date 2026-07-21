@@ -1,0 +1,218 @@
+// DOCX export (FR-101): a direct mapping from the ProseMirror tree via the
+// `docx` library — imported lazily, export-time only (NFR-01). Fidelity is
+// pragmatic: headings/marks/lists/quotes/tables/code map to native Word
+// constructs; math travels as its LaTeX source, diagrams as a placeholder
+// (their scenes live in the ZIP backup, not in a word processor).
+import type { PmDocJson } from '$lib/shared/types';
+
+type Docx = typeof import('docx');
+type JsonNode = {
+	type?: string;
+	text?: string;
+	attrs?: Record<string, unknown>;
+	marks?: { type: string; attrs?: Record<string, unknown> }[];
+	content?: JsonNode[];
+};
+type DocxChild = InstanceType<Docx['Paragraph']> | InstanceType<Docx['Table']>;
+type InlineChild = InstanceType<Docx['TextRun']> | InstanceType<Docx['ExternalHyperlink']>;
+
+const MONO = 'Consolas';
+
+function inlineRuns(d: Docx, nodes: JsonNode[] | undefined): InlineChild[] {
+	const runs: InlineChild[] = [];
+	for (const node of nodes ?? []) {
+		if (node.type === 'hardBreak') {
+			runs.push(new d.TextRun({ break: 1 }));
+			continue;
+		}
+		if (typeof node.text !== 'string') continue;
+		const marks = new Map((node.marks ?? []).map((m) => [m.type, m]));
+		const run = new d.TextRun({
+			text: node.text,
+			bold: marks.has('bold') || undefined,
+			italics: marks.has('italic') || undefined,
+			underline: marks.has('underline') ? {} : undefined,
+			strike: marks.has('strike') || undefined,
+			font: marks.has('code') ? MONO : undefined
+		});
+		const link = marks.get('link');
+		const href = typeof link?.attrs?.href === 'string' ? link.attrs.href : null;
+		runs.push(href ? new d.ExternalHyperlink({ children: [run], link: href }) : run);
+	}
+	return runs;
+}
+
+interface BlockContext {
+	listLevel?: number;
+	ordered?: boolean;
+	quoted?: boolean;
+	task?: boolean;
+	checked?: boolean;
+}
+
+function headingLevel(d: Docx, level: number) {
+	const levels = [
+		d.HeadingLevel.HEADING_1,
+		d.HeadingLevel.HEADING_2,
+		d.HeadingLevel.HEADING_3,
+		d.HeadingLevel.HEADING_4,
+		d.HeadingLevel.HEADING_5,
+		d.HeadingLevel.HEADING_6
+	];
+	return levels[Math.min(Math.max(level, 1), 6) - 1];
+}
+
+function paragraphOpts(d: Docx, ctx: BlockContext) {
+	return {
+		...(ctx.quoted ? { indent: { left: 720 } } : {}),
+		...(ctx.listLevel !== undefined
+			? ctx.ordered
+				? { numbering: { reference: 'papr-ordered', level: ctx.listLevel } }
+				: { bullet: { level: ctx.listLevel } }
+			: {})
+	};
+}
+
+function blocks(d: Docx, nodes: JsonNode[] | undefined, ctx: BlockContext = {}): DocxChild[] {
+	const out: DocxChild[] = [];
+	for (const node of nodes ?? []) {
+		switch (node.type) {
+			case 'paragraph': {
+				const prefix = ctx.task ? [new d.TextRun({ text: ctx.checked ? '☑ ' : '☐ ' })] : [];
+				out.push(
+					new d.Paragraph({
+						children: [...prefix, ...inlineRuns(d, node.content)],
+						...paragraphOpts(d, ctx)
+					})
+				);
+				break;
+			}
+			case 'heading':
+				out.push(
+					new d.Paragraph({
+						heading: headingLevel(d, Number(node.attrs?.level ?? 1)),
+						children: inlineRuns(d, node.content)
+					})
+				);
+				break;
+			case 'bulletList':
+			case 'taskList':
+				for (const item of node.content ?? []) {
+					out.push(
+						...blocks(d, item.content, {
+							...ctx,
+							listLevel: (ctx.listLevel ?? -1) + 1,
+							ordered: false,
+							task: node.type === 'taskList',
+							checked: Boolean(item.attrs?.checked)
+						})
+					);
+				}
+				break;
+			case 'orderedList':
+				for (const item of node.content ?? []) {
+					out.push(
+						...blocks(d, item.content, {
+							...ctx,
+							listLevel: (ctx.listLevel ?? -1) + 1,
+							ordered: true,
+							task: false
+						})
+					);
+				}
+				break;
+			case 'blockquote':
+				out.push(...blocks(d, node.content, { ...ctx, quoted: true }));
+				break;
+			case 'codeBlock':
+				for (const line of String(node.attrs?.code ?? '').split('\n')) {
+					out.push(
+						new d.Paragraph({
+							children: [new d.TextRun({ text: line, font: MONO })],
+							...paragraphOpts(d, ctx)
+						})
+					);
+				}
+				break;
+			case 'mathBlock':
+				out.push(
+					new d.Paragraph({
+						children: [
+							new d.TextRun({ text: `$$ ${String(node.attrs?.latex ?? '')} $$`, font: MONO })
+						],
+						alignment: d.AlignmentType.CENTER
+					})
+				);
+				break;
+			case 'excalidrawEmbed':
+				out.push(
+					new d.Paragraph({
+						children: [new d.TextRun({ text: '[Diagram]', font: MONO })],
+						alignment: d.AlignmentType.CENTER
+					})
+				);
+				break;
+			case 'image':
+				out.push(
+					new d.Paragraph({
+						children: [
+							new d.TextRun({
+								text: `[Image: ${String(node.attrs?.alt ?? node.attrs?.src ?? '')}]`,
+								font: MONO
+							})
+						]
+					})
+				);
+				break;
+			case 'horizontalRule':
+				out.push(new d.Paragraph({ thematicBreak: true }));
+				break;
+			case 'table':
+				out.push(
+					new d.Table({
+						width: { size: 100, type: d.WidthType.PERCENTAGE },
+						rows: (node.content ?? []).map(
+							(row) =>
+								new d.TableRow({
+									children: (row.content ?? []).map(
+										(cell) =>
+											new d.TableCell({
+												children: blocks(d, cell.content) as InstanceType<Docx['Paragraph']>[]
+											})
+									)
+								})
+						)
+					})
+				);
+				break;
+			default:
+				// Unknown blocks degrade to their text so nothing vanishes silently.
+				out.push(new d.Paragraph({ children: inlineRuns(d, node.content) }));
+		}
+	}
+	return out;
+}
+
+export async function renderDocxDoc(content: PmDocJson, title: string): Promise<ArrayBuffer> {
+	const d = await import('docx');
+	const children = blocks(d, (content.content as JsonNode[] | undefined) ?? []);
+	const doc = new d.Document({
+		title,
+		numbering: {
+			config: [
+				{
+					reference: 'papr-ordered',
+					levels: [0, 1, 2, 3, 4].map((level) => ({
+						level,
+						format: d.LevelFormat.DECIMAL,
+						text: `%${level + 1}.`,
+						alignment: d.AlignmentType.START
+					}))
+				}
+			]
+		},
+		sections: [{ children }]
+	});
+	const blob = await d.Packer.toBlob(doc);
+	return blob.arrayBuffer();
+}

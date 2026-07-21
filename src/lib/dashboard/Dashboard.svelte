@@ -37,6 +37,7 @@
 
 	let chooserOpen = $state(false);
 	let creating = $state(false);
+	let importing = $state(false);
 	let menu = $state<{ project: ProjectRecord; x: number; y: number } | null>(null);
 	let dialog = $state<{ kind: 'rename' | 'organize' | 'delete'; project: ProjectRecord } | null>(
 		null
@@ -75,6 +76,24 @@
 
 	function openProject(project: ProjectRecord) {
 		void goto(resolve('/project/[id]', { id: project.id }));
+	}
+
+	/** FR-112: restore a `.zip` backup as a NEW project, then open it. */
+	async function importBackup() {
+		if (importing) return;
+		importing = true;
+		try {
+			const { openFileFromDisk } = await import('$lib/persistence/fsa');
+			const file = await openFileFromDisk([
+				{ description: 'papr backup', accept: { 'application/zip': ['.zip'] } }
+			]);
+			if (!file) return;
+			const { importProjectZip } = await import('$lib/persistence/export');
+			const id = await importProjectZip(file);
+			await goto(resolve('/project/[id]', { id }));
+		} finally {
+			importing = false;
+		}
 	}
 
 	async function newFolder(name: string) {
@@ -131,6 +150,15 @@
 				data-testid="dashboard-search"
 				bind:value={query}
 			/>
+			<button
+				type="button"
+				class="new-btn"
+				data-testid="import-project"
+				disabled={importing}
+				onclick={() => void importBackup()}
+			>
+				{importing ? 'Importing…' : '⤒ Import'}
+			</button>
 			<button
 				type="button"
 				class="new-btn"

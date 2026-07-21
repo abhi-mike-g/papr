@@ -1,11 +1,11 @@
-// FR-061 code block node. Replaces StarterKit's codeBlock under the SAME name
-// so existing documents keep parsing; raw text lives in `attrs.code` (with
-// `attrs.language`), the content model is atom. Old-format nodes (text
-// content) are converted on load by `content-migrations.ts`. This file must
-// stay light — CodeMirror only ever loads from the view, lazily (NFR-01).
+// FR-061 code block node — the VIEW-FREE definition: schema + markdown/HTML
+// serialization only, so the export worker can bundle it without CodeMirror or
+// the Svelte runtime (NFR-01). Replaces StarterKit's codeBlock under the SAME
+// name so existing documents keep parsing; raw text lives in `attrs.code`
+// (with `attrs.language`), the content model is atom. Old-format nodes (text
+// content) are converted on load by `content-migrations.ts`. The live editor
+// attaches the CodeMirror view via `code-block-view.ts`.
 import { Node, mergeAttributes, nodeInputRule } from '@tiptap/core';
-import { svelteNodeView } from '../svelte-node-view.svelte';
-import CodeBlockView from './CodeBlockView.svelte';
 import { DEFAULT_LANGUAGE, languageForAlias } from './languages';
 
 declare module '@tiptap/core' {
@@ -53,6 +53,23 @@ export const PaprCodeBlock = Node.create({
 		];
 	},
 
+	// FR-100 native markdown: fenced code with the language tag; marked's
+	// standard 'code' token parses back (StarterKit's codeBlock is disabled,
+	// so this node owns the token).
+	markdownTokenName: 'code',
+	parseMarkdown: (token) => ({
+		type: 'codeBlock',
+		attrs: {
+			language: languageForAlias(String(token.lang ?? '')),
+			code: String(token.text ?? '')
+		}
+	}),
+	renderMarkdown: (node) => {
+		const code = String(node.attrs?.code ?? '');
+		const fence = code.includes('```') ? '````' : '```';
+		return `${fence}${String(node.attrs?.language ?? '')}\n${code}\n${fence}`;
+	},
+
 	addCommands() {
 		return {
 			insertCodeBlock:
@@ -74,9 +91,5 @@ export const PaprCodeBlock = Node.create({
 				getAttributes: (match) => ({ language: languageForAlias(match[1] ?? '') })
 			})
 		];
-	},
-
-	addNodeView() {
-		return svelteNodeView(CodeBlockView);
 	}
 });

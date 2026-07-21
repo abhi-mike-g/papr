@@ -4,9 +4,15 @@
 	// with the editor core (FR-030/031/033) underneath.
 	import RichTextEditor from './RichTextEditor.svelte';
 	import OutlinePane from './OutlinePane.svelte';
+	import ExportMenu from './export/ExportMenu.svelte';
+	import { DOC_EXPORT_ITEMS, runDocExport, type DocExportFormat } from './export/actions';
 	import type { OutlineEntry } from './outline';
 	import WorkspaceShell from '$lib/workspace/WorkspaceShell.svelte';
-	import { createDocument, listDocumentsByProject } from '$lib/persistence/document-repo';
+	import {
+		createDocument,
+		getDocument,
+		listDocumentsByProject
+	} from '$lib/persistence/document-repo';
 	import type { DocumentRecord, PmDocJson, ProjectRecord } from '$lib/shared/types';
 
 	let { project }: { project: ProjectRecord } = $props();
@@ -39,6 +45,14 @@
 			}
 		})();
 	});
+
+	/** Export menu (FR-100/101/112) — flush first so the export is current. */
+	async function exportNote(format: DocExportFormat) {
+		if (!doc) return;
+		await editorRef?.flush();
+		const record = (await getDocument(doc.id)) ?? doc;
+		await runDocExport(project, record, format);
+	}
 </script>
 
 <WorkspaceShell
@@ -48,6 +62,9 @@
 	wordCount={stats.wordCount}
 	cursor={stats.cursor}
 >
+	{#snippet toolbarRight()}
+		<ExportMenu items={DOC_EXPORT_ITEMS} onPick={(id) => exportNote(id as DocExportFormat)} />
+	{/snippet}
 	{#snippet side()}
 		<OutlinePane entries={outline} onSelect={(entry) => editorRef?.scrollToHeading(entry.index)} />
 	{/snippet}

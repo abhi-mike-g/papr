@@ -48,6 +48,14 @@ describe('contentToLines', () => {
 		const pm = doc(p('a'), { type: 'horizontalRule' }, p('b'));
 		expect(contentToLines(pm)).toEqual(['a', '[horizontalRule]', 'b']);
 	});
+
+	it('extracts real lines from attrs-based code and math atoms', () => {
+		const pm = doc(
+			{ type: 'codeBlock', attrs: { language: 'js', code: 'let a;\nlet b;' } },
+			{ type: 'mathBlock', attrs: { latex: 'x^2' } }
+		);
+		expect(contentToLines(pm)).toEqual(['let a;', 'let b;', 'x^2']);
+	});
 });
 
 describe('diffLines', () => {

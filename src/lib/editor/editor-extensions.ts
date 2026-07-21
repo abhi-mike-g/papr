@@ -1,19 +1,17 @@
-// The TipTap v3 extension set for papr's rich-text editor (FR-030). Kept as a
-// pure factory so the config lives in one place and the editor component stays
-// thin. TipTap core is the base editor and ships in the main bundle (it is NOT
-// one of the lazy heavy deps — NFR-01); custom blocks (math/code/diagram) will
-// lazy-load their own payloads when they land (Phase 4/5).
-import { StarterKit } from '@tiptap/starter-kit';
+// The TipTap v3 extension set for papr's live rich-text editor (FR-030): the
+// shared view-free core (`shared-extensions.ts`) with the papr custom nodes
+// upgraded to their NodeView-backed variants, plus the editor-only slash menu
+// and placeholder. TipTap core is the base editor and ships in the main bundle
+// (NOT one of the lazy heavy deps — NFR-01); the custom blocks' heavy payloads
+// (CodeMirror/MathLive/Excalidraw) lazy-load from within their views. The
+// export worker imports the SHARED set instead, never this one, so views and
+// persistence stay out of the worker bundle.
 import { Placeholder } from '@tiptap/extensions';
-import { Image } from '@tiptap/extension-image';
-import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
-import { TaskItem, TaskList } from '@tiptap/extension-list';
-import { TextAlign } from '@tiptap/extension-text-align';
-import { Color, TextStyle } from '@tiptap/extension-text-style';
 import type { Extensions } from '@tiptap/core';
-import { PaprCodeBlock } from './extensions/code-block/code-block-node';
-import { PaprMathBlock } from './extensions/math-block/math-block-node';
-import { ExcalidrawEmbed } from './extensions/diagram/diagram-embed-node';
+import { createBaseExtensions } from './shared-extensions';
+import { PaprCodeBlockView } from './extensions/code-block/code-block-view';
+import { PaprMathBlockView } from './extensions/math-block/math-block-view';
+import { ExcalidrawEmbedView } from './extensions/diagram/diagram-embed-view';
 import { SlashMenu } from './extensions/slash-menu';
 import type { SlashController } from './slash-controller.svelte';
 
@@ -24,33 +22,13 @@ export interface EditorExtensionOptions {
 
 export function createEditorExtensions(options: EditorExtensionOptions = {}): Extensions {
 	return [
-		// StarterKit provides headings, bold/italic/underline/strikethrough,
-		// bullet/ordered lists, blockquote, horizontal rule, code, link, and
-		// undo/redo. UndoRedo is the standard history command set only — no
-		// ProseMirror history-plugin internals (DR-008 guardrail).
-		// Its codeBlock is replaced by the CodeMirror-backed node (FR-061).
-		StarterKit.configure({
-			codeBlock: false,
-			link: { openOnClick: false, autolink: true, HTMLAttributes: { rel: 'noopener noreferrer' } }
-		}),
-		// Custom blocks (FR-060/061, FR-044) — nodes are light; payloads
-		// lazy-load in their views (NFR-01).
-		PaprCodeBlock,
-		PaprMathBlock,
-		ExcalidrawEmbed,
+		...createBaseExtensions(),
+		// Custom blocks (FR-060/061, FR-044) as their view-attached variants —
+		// same schema/serialization as the shared bases, with NodeViews added.
+		PaprCodeBlockView,
+		PaprMathBlockView,
+		ExcalidrawEmbedView,
 		SlashMenu.configure({ controller: options.slashController ?? null }),
-		Placeholder.configure({ placeholder: 'Start writing…' }),
-		// Text colour needs TextStyle as its carrier mark.
-		TextStyle,
-		Color,
-		TextAlign.configure({ types: ['heading', 'paragraph'] }),
-		// Task (check) lists — StarterKit ships bullet/ordered but not these.
-		TaskList,
-		TaskItem.configure({ nested: true }),
-		Image.configure({ inline: false }),
-		Table.configure({ resizable: true }),
-		TableRow,
-		TableHeader,
-		TableCell
+		Placeholder.configure({ placeholder: 'Start writing…' })
 	];
 }

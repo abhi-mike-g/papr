@@ -6,11 +6,16 @@
 	// without reload (FR-074). All persistence goes through the repositories.
 	import RichTextEditor from './RichTextEditor.svelte';
 	import BookToolbar from './BookToolbar.svelte';
+	import ExportMenu from './export/ExportMenu.svelte';
+	import { DOC_EXPORT_ITEMS, runDocExport, type DocExportFormat } from './export/actions';
 	import WorkspaceShell from '$lib/workspace/WorkspaceShell.svelte';
 	import BinderTree from '$lib/binder/BinderTree.svelte';
 	import DocInspector from '$lib/binder/DocInspector.svelte';
 	import Corkboard from '$lib/corkboard/Corkboard.svelte';
 	import HistoryView from '$lib/snapshots/HistoryView.svelte';
+	import ImportSourceDialog from '$lib/research/ImportSourceDialog.svelte';
+	import ResearchViewer from '$lib/research/ResearchViewer.svelte';
+	import { deleteResearchAssets } from '$lib/research/import-source';
 	import ConfirmDialog from '$lib/shared/ConfirmDialog.svelte';
 	import { buildTree } from '$lib/binder/tree';
 	import { ensureProjectLabels } from '$lib/binder/label-migration';
@@ -55,6 +60,7 @@
 	/** Bumped to remount the editor when content changes underneath it (revert). */
 	let editorEpoch = $state(0);
 	let labels = $state<ProjectLabel[]>([]);
+	let importSourceOpen = $state(false);
 
 	const tree = $derived(buildTree(docs));
 	/** Live row for title/status display (tracks binder renames + status cycles). */
@@ -120,6 +126,11 @@
 	/** FR-022: flush the pending edit, then load the selected document. */
 	async function open(id: DocumentId) {
 		if (id === activeId) return;
+		// FR-091: a research source docks the viewer — the editor does not move.
+		if (docs.find((d) => d.id === id)?.type === 'research') {
+			activeId = id;
+			return;
+		}
 		await editorRef?.flush();
 		const record = await getDocument(id);
 		if (!record) return;
@@ -137,8 +148,12 @@
 		if (view === 'editor') await editorRef?.flush();
 		if (next !== 'history') history.compareId = null;
 		if (next !== 'corkboard' && activeId !== null) {
-			activeDoc = (await getDocument(activeId)) ?? null;
-			editorEpoch += 1;
+			const record = await getDocument(activeId);
+			// Research sources never mount in the editor (FR-091).
+			if (record && record.type !== 'research') {
+				activeDoc = record;
+				editorEpoch += 1;
+			}
 		}
 		view = next;
 	}
@@ -174,6 +189,16 @@
 	}
 
 	async function deleteNode(id: DocumentId) {
+		// Research sources in the deleted subtree take their asset (record +
+		// OPFS blob) with them — no orphaned binaries (FR-090/092).
+		const subtree: DocumentId[] = [id];
+		for (let i = 0; i < subtree.length; i++) {
+			for (const doc of docs) if (doc.parentId === subtree[i]) subtree.push(doc.id);
+		}
+		const researchIds = subtree.filter(
+			(docId) => docs.find((d) => d.id === docId)?.type === 'research'
+		);
+		await deleteResearchAssets(project.id, researchIds);
 		await deleteDocument(id);
 		await reload();
 		if (docs.length === 0) {
@@ -232,6 +257,15 @@
 		history.compareId = id;
 		if (view !== 'history') await setView('history');
 	}
+
+	/** Export menu (FR-100/101/112): doc formats act on the active document. */
+	async function exportActive(format: DocExportFormat) {
+		const doc = activeDoc;
+		if (!doc && format !== 'zip') return;
+		if (view === 'editor') await editorRef?.flush();
+		const record = format === 'zip' ? doc : await getDocument(doc!.id);
+		await runDocExport(project, record ?? docs[0], format);
+	}
 </script>
 
 <WorkspaceShell
@@ -240,8 +274,10 @@
 	persistId={project.id}
 	wordCount={view === 'editor' ? stats.wordCount : null}
 	cursor={view === 'editor' ? stats.cursor : null}
+	inspectorSize={activeRecord?.type === 'research' ? 30 : 19}
 >
 	{#snippet toolbarRight()}
+		<ExportMenu items={DOC_EXPORT_ITEMS} onPick={(id) => exportActive(id as DocExportFormat)} />
 		<BookToolbar
 			{view}
 			onSetView={(next) => void setView(next)}
@@ -260,6 +296,7 @@
 			onRename={(id, title) => void patchDoc(id, { title })}
 			onDelete={(id) => void deleteNode(id)}
 			onCycleStatus={cycleStatus}
+			onAddSource={() => (importSourceOpen = true)}
 		/>
 	{/snippet}
 	{#snippet main()}
@@ -315,18 +352,38 @@
 		{/if}
 	{/snippet}
 	{#snippet inspector()}
-		<DocInspector
-			doc={activeRecord}
-			{labels}
-			snapshots={history.snapshots}
-			onPatch={(id, patch) => void patchDoc(id, patch)}
-			onCreateLabel={(id, name, color) => void createLabel(id, name, color)}
-			onTakeSnapshot={(label) => void history.take(label)}
-			onCompare={(id) => void openCompare(id)}
-			onRevert={(id) => history.requestRevert(id)}
-		/>
+		{#if activeRecord?.type === 'research'}
+			<!-- SCR-07: the right pane becomes the docked source viewer (INT-01). -->
+			<ResearchViewer
+				projectId={project.id}
+				doc={activeRecord}
+				onClose={() => (activeId = activeDoc?.id ?? null)}
+			/>
+		{:else}
+			<DocInspector
+				doc={activeRecord}
+				{labels}
+				snapshots={history.snapshots}
+				onPatch={(id, patch) => void patchDoc(id, patch)}
+				onCreateLabel={(id, name, color) => void createLabel(id, name, color)}
+				onTakeSnapshot={(label) => void history.take(label)}
+				onCompare={(id) => void openCompare(id)}
+				onRevert={(id) => history.requestRevert(id)}
+			/>
+		{/if}
 	{/snippet}
 </WorkspaceShell>
+
+{#if importSourceOpen}
+	<ImportSourceDialog
+		projectId={project.id}
+		onImported={(doc) => {
+			importSourceOpen = false;
+			void reload().then(() => (activeId = doc.id));
+		}}
+		onClose={() => (importSourceOpen = false)}
+	/>
+{/if}
 
 {#if history.reverting}
 	<ConfirmDialog

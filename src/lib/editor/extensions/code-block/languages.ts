@@ -1,103 +1,33 @@
-// FR-061 language registry. This module stays in the main bundle, so it must
-// import NOTHING from CodeMirror at runtime — each pack loads lazily via its
-// `load()` on selection (NFR-01). Type imports are erased at compile time.
-// `typst` and `latex` here are SYNTAX HIGHLIGHTING only — no math/typeset
+// FR-061 language registry — METADATA ONLY (id / label / aliases). The
+// code-block node imports this for its markdown/HTML serialization, and the
+// export worker bundles that node — so this module (and everything it imports)
+// must stay free of CodeMirror runtime code, or the worker's iife bundle drags
+// in language packs and the typst-syntax wasm (NFR-01). The lazy highlighting
+// extensions live in `language-loaders.ts`, imported only by the CodeMirror
+// view. `typst`/`latex` here are SYNTAX HIGHLIGHTING ids only — no math/typeset
 // crossover (DR-006).
-import type { Extension } from '@codemirror/state';
 
 export interface CodeLanguageDef {
 	id: string;
 	label: string;
-	/** Input-rule / matching aliases (```ts, ```sh …). */
+	/** Input-rule / fence aliases (```ts, ```sh …). */
 	aliases?: string[];
-	/** Absent for plaintext: no highlighting extension. */
-	load?: () => Promise<Extension>;
-}
-
-async function legacyMode(load: () => Promise<{ mode: unknown }>): Promise<Extension> {
-	const [{ StreamLanguage }, { mode }] = await Promise.all([
-		import('@codemirror/language'),
-		load()
-	]);
-	return StreamLanguage.define(mode as Parameters<typeof StreamLanguage.define>[0]);
 }
 
 export const CODE_LANGUAGES: CodeLanguageDef[] = [
 	{ id: 'plaintext', label: 'Plain text', aliases: ['text', 'txt'] },
-	{
-		id: 'javascript',
-		label: 'JavaScript',
-		aliases: ['js'],
-		load: async () => (await import('@codemirror/lang-javascript')).javascript()
-	},
-	{
-		id: 'typescript',
-		label: 'TypeScript',
-		aliases: ['ts'],
-		load: async () => (await import('@codemirror/lang-javascript')).javascript({ typescript: true })
-	},
-	{
-		id: 'python',
-		label: 'Python',
-		aliases: ['py'],
-		load: async () => (await import('@codemirror/lang-python')).python()
-	},
-	{
-		id: 'rust',
-		label: 'Rust',
-		aliases: ['rs'],
-		load: async () => (await import('@codemirror/lang-rust')).rust()
-	},
-	{
-		id: 'c',
-		label: 'C',
-		load: async () => (await import('@codemirror/lang-cpp')).cpp()
-	},
-	{
-		id: 'cpp',
-		label: 'C++',
-		aliases: ['c++', 'cc'],
-		load: async () => (await import('@codemirror/lang-cpp')).cpp()
-	},
-	{
-		id: 'html',
-		label: 'HTML',
-		load: async () => (await import('@codemirror/lang-html')).html()
-	},
-	{
-		id: 'css',
-		label: 'CSS',
-		load: async () => (await import('@codemirror/lang-css')).css()
-	},
-	{
-		id: 'json',
-		label: 'JSON',
-		load: async () => (await import('@codemirror/lang-json')).json()
-	},
-	{
-		id: 'bash',
-		label: 'Bash',
-		aliases: ['sh', 'shell', 'zsh'],
-		load: () =>
-			legacyMode(async () => ({
-				mode: (await import('@codemirror/legacy-modes/mode/shell')).shell
-			}))
-	},
-	{
-		id: 'latex',
-		label: 'LaTeX',
-		aliases: ['tex'],
-		load: () =>
-			legacyMode(async () => ({ mode: (await import('@codemirror/legacy-modes/mode/stex')).stex }))
-	},
-	{
-		id: 'typst',
-		label: 'Typst',
-		aliases: ['typ'],
-		// Wrapped: the package's own typst() wedges the editor when the
-		// typst-syntax wasm panics mid-transaction (see typst-resilient.ts).
-		load: async () => (await import('./typst-resilient')).resilientTypst()
-	}
+	{ id: 'javascript', label: 'JavaScript', aliases: ['js'] },
+	{ id: 'typescript', label: 'TypeScript', aliases: ['ts'] },
+	{ id: 'python', label: 'Python', aliases: ['py'] },
+	{ id: 'rust', label: 'Rust', aliases: ['rs'] },
+	{ id: 'c', label: 'C' },
+	{ id: 'cpp', label: 'C++', aliases: ['c++', 'cc'] },
+	{ id: 'html', label: 'HTML' },
+	{ id: 'css', label: 'CSS' },
+	{ id: 'json', label: 'JSON' },
+	{ id: 'bash', label: 'Bash', aliases: ['sh', 'shell', 'zsh'] },
+	{ id: 'latex', label: 'LaTeX', aliases: ['tex'] },
+	{ id: 'typst', label: 'Typst', aliases: ['typ'] }
 ];
 
 export const DEFAULT_LANGUAGE = 'plaintext';

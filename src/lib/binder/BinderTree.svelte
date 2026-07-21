@@ -24,7 +24,8 @@
 		onCreate,
 		onRename,
 		onDelete,
-		onCycleStatus
+		onCycleStatus,
+		onAddSource = undefined
 	}: {
 		nodes: BinderNode[];
 		activeId: DocumentId | null;
@@ -36,6 +37,8 @@
 		onRename: (id: DocumentId, title: string) => void;
 		onDelete: (id: DocumentId) => void;
 		onCycleStatus: (id: DocumentId, next: DocStatus) => void;
+		/** Research import entry (FR-090); book workspaces only. */
+		onAddSource?: () => void;
 	} = $props();
 
 	// Nodes are expanded unless explicitly collapsed (new nodes open by default).
@@ -238,6 +241,11 @@
 	>
 		+ New chapter
 	</button>
+	{#if onAddSource}
+		<button type="button" class="add-root" data-testid="binder-add-source" onclick={onAddSource}>
+			+ Research source
+		</button>
+	{/if}
 </div>
 
 {#if menu}

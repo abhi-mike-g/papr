@@ -25,7 +25,8 @@
 		wordCount = null as number | null,
 		cursor = null as string | null,
 		persistId = null as ProjectId | null,
-		toolbarRight = undefined as Snippet | undefined
+		toolbarRight = undefined as Snippet | undefined,
+		inspectorSize = 19
 	}: {
 		title?: string;
 		railItems?: RailItem[];
@@ -38,6 +39,8 @@
 		/** Project id to persist pane collapse state under (FR-021). */
 		persistId?: ProjectId | null;
 		toolbarRight?: Snippet;
+		/** Inspector pane % — widened when a docked viewer needs room (SCR-07). */
+		inspectorSize?: number;
 	} = $props();
 
 	let sideCollapsed = $state(false);
@@ -125,7 +128,7 @@
 				</section>
 			</Pane>
 			{#if inspector && !inspectorCollapsed}
-				<Pane size={19} minSize={12} maxSize={35}>
+				<Pane size={inspectorSize} minSize={12} maxSize={45}>
 					<aside
 						class="relative flex h-full flex-col overflow-auto border-l"
 						style="background: var(--surface); border-color: var(--border);"

@@ -2,6 +2,7 @@
 // rule; every entry keeps its lazy-load contract (no eager CodeMirror).
 import { describe, expect, it } from 'vitest';
 import { CODE_LANGUAGES, DEFAULT_LANGUAGE, languageById, languageForAlias } from './languages';
+import { loadLanguageExtension } from './language-loaders';
 
 describe('code languages (FR-061)', () => {
 	it('covers the starter set from the FR', () => {
@@ -41,9 +42,14 @@ describe('code languages (FR-061)', () => {
 		expect(languageForAlias('cobol')).toBe(DEFAULT_LANGUAGE);
 	});
 
-	it('looks up definitions by id; plaintext has no highlighter to load', () => {
+	it('looks up definitions by id', () => {
 		expect(languageById('python')?.label).toBe('Python');
-		expect(languageById('plaintext')?.load).toBeUndefined();
 		expect(languageById('nope')).toBeUndefined();
+	});
+
+	it('has no highlighter to load for plaintext (loaders split, NFR-01)', async () => {
+		// The null path never touches CodeMirror — no pack is dynamically imported.
+		expect(await loadLanguageExtension('plaintext')).toBeNull();
+		expect(await loadLanguageExtension('nope')).toBeNull();
 	});
 });

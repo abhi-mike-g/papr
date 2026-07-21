@@ -7,6 +7,7 @@ import type { DocumentContent } from '$lib/shared/types';
 interface PmNode {
 	type?: string;
 	text?: string;
+	attrs?: { code?: unknown; latex?: unknown };
 	content?: PmNode[];
 }
 
@@ -23,15 +24,20 @@ function inlineText(node: PmNode): string {
 function collect(node: PmNode, lines: string[]): void {
 	const children = node.content ?? [];
 	if (children.some(isInline)) {
-		// A textblock (paragraph, heading, code block…) — one line per hard/real
-		// newline so code blocks diff line-by-line.
+		// A textblock (paragraph, heading, …) — one line per hard/real newline.
 		lines.push(...children.map(inlineText).join('').split('\n'));
 	} else if (children.length > 0) {
 		for (const child of children) collect(child, lines);
 	} else if (node.type === 'paragraph' || node.type === 'heading') {
 		lines.push('');
+	} else if (typeof node.attrs?.code === 'string') {
+		// papr's code block is an atom carrying its source in attrs — real
+		// lines, so code diffs (and TXT export) stay line-by-line.
+		lines.push(...node.attrs.code.split('\n'));
+	} else if (typeof node.attrs?.latex === 'string') {
+		lines.push(node.attrs.latex);
 	} else {
-		// Content-less atoms (horizontal rule, image, embeds, math…) — a stable
+		// Content-less atoms (horizontal rule, image, embeds…) — a stable
 		// placeholder so adding/removing them shows up in the diff.
 		lines.push(`[${node.type ?? 'node'}]`);
 	}
