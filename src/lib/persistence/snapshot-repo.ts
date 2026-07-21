@@ -1,4 +1,5 @@
 import { db } from './db';
+import { plain } from './snapshot.svelte';
 import {
 	newSnapshotId,
 	type DocumentContent,
@@ -20,7 +21,8 @@ export async function takeSnapshot(
 		createdAt: Date.now(),
 		label
 	};
-	await db.snapshots.add(record);
+	// plain(): content may be a $state proxy, which IndexedDB rejects.
+	await db.snapshots.add(plain(record));
 	return record;
 }
 

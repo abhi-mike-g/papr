@@ -1,4 +1,5 @@
 import { db } from './db';
+import { plain } from './snapshot.svelte';
 import { deleteBlob, readBlob, writeBlob } from './opfs';
 import {
 	newAssetId,
@@ -27,7 +28,8 @@ export async function addAsset(input: AddAssetInput): Promise<AssetRecord> {
 		kind: input.kind,
 		blobRef,
 		filename: input.filename,
-		meta: input.meta ?? {}
+		// plain(): meta may carry $state proxies, which IndexedDB rejects.
+		meta: plain(input.meta ?? {})
 	};
 	await db.assets.add(record);
 	return record;

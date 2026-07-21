@@ -1,4 +1,5 @@
 import { db } from './db';
+import { plain } from './snapshot.svelte';
 import {
 	newDocumentId,
 	type DocumentContent,
@@ -34,7 +35,8 @@ export async function createDocument(input: CreateDocumentInput): Promise<Docume
 		label: null,
 		status: 'todo'
 	};
-	await db.documents.add(record);
+	// plain(): inputs may carry $state proxies, which IndexedDB rejects.
+	await db.documents.add(plain(record));
 	return record;
 }
 
@@ -76,7 +78,7 @@ export async function updateDocument(
 	id: DocumentId,
 	patch: Partial<Omit<DocumentRecord, 'id' | 'projectId'>>
 ): Promise<void> {
-	await db.documents.update(id, patch);
+	await db.documents.update(id, plain(patch));
 }
 
 /**
@@ -84,7 +86,7 @@ export async function updateDocument(
  * the only write path for content.
  */
 export async function saveContent(id: DocumentId, content: DocumentContent): Promise<void> {
-	await db.documents.update(id, { content });
+	await db.documents.update(id, { content: plain(content) });
 }
 
 /**

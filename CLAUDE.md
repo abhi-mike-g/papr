@@ -202,6 +202,7 @@ The wireframe wears a deliberate hand-drawn "sketch skin" that is a fidelity sig
 - Component props via `let { prop1, prop2 } = $props()`.
 - Prefer `$effect` over `onMount` for reactive side effects.
 - In `$effect`, never do a tracked read of state that the effect's own async continuation or child callbacks write — this self-retriggers (the Phase 6a engine-spawn and editor-destroy bugs). Wrap such reads in `untrack()` and keep the dependency set explicit and minimal.
+- Never pass `$state` proxies to persistence or `structuredClone`: IndexedDB rejects proxied objects (silently in some paths). `$state.snapshot()` at every persistence call site (the Phase 7 bug). Repositories also snapshot at the boundary (`persistence/snapshot.svelte.ts`) as defense in depth — that net existing is no reason to skip the call-site snapshot.
 
 ## TypeScript Rules
 - Strict mode, no `any`. Use `unknown` + narrowing.

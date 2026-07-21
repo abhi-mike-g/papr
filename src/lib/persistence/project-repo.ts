@@ -1,4 +1,5 @@
 import { db } from './db';
+import { plain } from './snapshot.svelte';
 import { deleteTree } from './opfs';
 import { createDocument, listDocumentsByProject, updateDocument } from './document-repo';
 import {
@@ -32,7 +33,8 @@ export async function createProject(input: CreateProjectInput): Promise<ProjectR
 		updatedAt: now,
 		metadata: input.metadata ?? {}
 	};
-	await db.projects.add(record);
+	// plain(): inputs may carry $state proxies, which IndexedDB rejects.
+	await db.projects.add(plain(record));
 	return record;
 }
 
@@ -48,7 +50,7 @@ export async function updateProject(
 	id: ProjectId,
 	patch: Partial<Omit<ProjectRecord, 'id' | 'createdAt'>>
 ): Promise<void> {
-	await db.projects.update(id, { ...patch, updatedAt: Date.now() });
+	await db.projects.update(id, { ...plain(patch), updatedAt: Date.now() });
 }
 
 /** Mark a project as recently used (bumps updatedAt). */
