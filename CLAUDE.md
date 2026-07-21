@@ -58,7 +58,7 @@ projects   (id, name, type['note'|'book'|'typst'|'latex'|'diagram'], folderId, t
             createdAt, updatedAt, metadata)
 documents  (id, projectId, parentId, order, title, type['chapter'|'scene'|'note'|
             'research'|'folder'|'typeset-file'], engine?['typst'|'latex'], content,
-            synopsis, label, status)
+            synopsis, label, status, metadata?)
 diagrams   (id, ownerRef, sceneRef, thumbnail)        // sceneRef, thumbnail → OPFS
 assets     (id, projectId, kind['pdf'|'image'|'web'], blobRef, filename, meta)  // blobRef → OPFS
 snapshots  (id, documentId, content, createdAt, label)
@@ -68,7 +68,9 @@ settings   (key, value)
 ```
 - `content` = **ProseMirror JSON** (rich-text docs) or **UTF-8 source** (typeset files: `.typ`/`.tex`). Never HTML.
 - `parentId` builds the binder tree; null = root. `order` sorts siblings.
-- `status` ∈ `todo | drafting | needs-edit | complete` (cycle order; FR-025). `label` = user-defined colored tag.
+- `status` ∈ `todo | drafting | needs-edit | complete` (cycle order; FR-025).
+- Labels are project-level: `projects.metadata.labels` = ordered `{ id, name, color }`, color ∈ the four status tokens + `--marker` + `--accent` (no new hex); `documents.label` stores the label **id**. Free-text labels migrate on first project load (default color `--marker`). Inspector label field = picker over the project's labels + inline "new label"; no further label-management UI in MVP.
+- `documents.metadata` (optional, non-indexed) = small per-doc view state; currently corkboard freeform position `{ corkboard: { x, y } }` (FR-072, SCR-10).
 - `documents.engine` is set on `typeset-file` records (`typst` or `latex`); ignored otherwise.
 - `diagrams.ownerRef` = a standalone diagram project id OR an `excalidrawEmbed` node id inside a document.
 - `texCache` is **app-global** (shared across all LaTeX projects), keyed by `path`+`tlVersion`; blobs in OPFS under `texlive/<tlVersion>/<path>` (DR-011). NOT per-project — distinct from `assets`. Accessed via `tex-cache-repo`. Holds *fetched long-tail* files only; the engine's bundled core preload lives in emscripten's `EM_PRELOAD_CACHE` (IndexedDB — the accepted exception, DR-011).

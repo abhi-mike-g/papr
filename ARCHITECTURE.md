@@ -183,7 +183,7 @@ projects   (id, name, type['note'|'book'|'typst'|'latex'|'diagram'], folderId, t
             createdAt, updatedAt, metadata)
 documents  (id, projectId, parentId, order, title, type['chapter'|'scene'|'note'|
             'research'|'folder'|'typeset-file'], engine?['typst'|'latex'], content,
-            synopsis, label, status)
+            synopsis, label, status, metadata?)
 diagrams   (id, ownerRef, sceneRef, thumbnail)        // sceneRef, thumbnail → OPFS
 assets     (id, projectId, kind['pdf'|'image'|'web'], blobRef, filename, meta)  // blobRef → OPFS
 snapshots  (id, documentId, content, createdAt, label)
@@ -195,7 +195,9 @@ settings   (key, value)
 Rules:
 - `content` is **ProseMirror JSON** (rich-text docs) or **UTF-8 source** (typeset files: `.typ` / `.tex`). Never HTML.
 - `parentId` builds the binder tree; `null` = root. `order` sorts siblings.
-- `status` ∈ `todo | drafting | needs-edit | complete` (the cycle in FR-025). `label` is a user-defined colored tag.
+- `status` ∈ `todo | drafting | needs-edit | complete` (the cycle in FR-025).
+- **Labels are a project-level model** (SCR-10/CMP-08 render label *color*). `projects.metadata.labels` is an **ordered** list of `{ id, name, color }`, where `color` names one of a fixed palette of **existing** tokens — the four status colors, `--marker`, `--accent` — never a new hex (see `Design.md` §2 "Label palette"). `documents.label` stores the label **id** (or `null`). Migration: on first load of a project, any `documents.label` string that matches no label id becomes a new label with the default color (`--marker`), preserving user data. The inspector's label field is a picker over the project's labels with an inline "new label" affordance; label management beyond the picker is out of MVP scope.
+- `documents.metadata` (optional, non-indexed) holds small per-document view state — currently the corkboard freeform position `{ corkboard: { x, y } }` (FR-072, SCR-10).
 - `documents.engine` is set on `typeset-file` records (`typst` or `latex`); ignored otherwise.
 - `diagrams.ownerRef` = a standalone diagram project id **or** an `excalidrawEmbed` node id inside a document.
 - `texCache` is **app-global** (shared across all LaTeX projects), keyed by `path` + `tlVersion`; blobs live in OPFS under `texlive/<tlVersion>/<path>` (DR-011). Not per-project — distinct from `assets`. It holds **fetched long-tail files only**; the engine's *bundled core* preload is cached engine-internally in emscripten's `EM_PRELOAD_CACHE` (IndexedDB) — the accepted exception to the OPFS-blobs rule (DR-011).

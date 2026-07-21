@@ -66,6 +66,9 @@ Production theming = **Tailwind for layout/spacing + CSS custom properties for t
 | `complete` | `--status-complete` | `#5f8d6a` (`--good`) | done |
 | (label-only) | `--status-idea` | `rgba(255,209,71,.9)` | idea/POV accent (yellow/purple in labels) |
 
+### Label palette (project label model — `ARCHITECTURE.md` §5)
+Document labels are project-level records (`projects.metadata.labels`, ordered `{ id, name, color }`); `documents.label` stores the id. `color` picks from a **fixed palette of existing tokens** — `--status-todo`, `--status-drafting`, `--status-needs-edit`, `--status-complete`, `--marker`, `--accent` — never a new hex. Default for new and migrated (previously free-text) labels: `--marker`. CMP-08 cards and the binder label dot render this color; the inspector's label field is a **picker** over the project's labels with an inline "new label" affordance (label management beyond the picker is out of MVP scope).
+
 ### Dark theme (provisional — pending the visual-design pass, §10)
 Dark mode overrides the **same token names** via `[data-theme='dark']` on `<html>`. The values below are the provisional "ink" palette shipped in `src/app.css` (Phase 1) so the theme toggle (FR-121) has a real dark surface to switch to — they are **not final**. The visual-design pass (§10) owns the production dark palette and will replace these while keeping the token names. `--status-idea` is unchanged from light; the type scale, radii, and font tokens are theme-independent.
 
@@ -126,11 +129,11 @@ Each component lists where it's used and the **states it must implement**. Compo
 - **CMP-01 Rail** — collapsed icon nav. Extra states: active-item. Used: all workspaces.
 - **CMP-02 Side / Sidebar** — container for binder/outline/folders/file-tree. Collapsible to CMP-01 (INT-02).
 - **CMP-03 Main** — editor/canvas host; supports split-view (editor | viewer/preview).
-- **CMP-04 Inspector** — right pane; sectioned (synopsis/label/status/snapshots, or shape props). Empty state when nothing selected.
+- **CMP-04 Inspector** — right pane; sectioned (synopsis/label/status/snapshots, or shape props). The label section is a picker over the project's labels (§2 "Label palette") with an inline "new label" affordance. Empty state when nothing selected.
 - **CMP-05 Toolbar** — actions; the note editor uses the two-row **ribbon** variant (FR-011). Controls reflect selection state.
 - **CMP-06 Status bar** — mono metadata + durability indicator.
 - **CMP-07 Project card** (SCR-01) — title (Comfortaa), type glyph, folder/tags, updated time (mono). States: hover, selected, context-menu-open.
-- **CMP-08 Corkboard card** (SCR-10) — title, synopsis, label color, status chip. Draggable (freeform/lanes). States: dragging, drop-target.
+- **CMP-08 Corkboard card** (SCR-10) — title, synopsis, label color chip (from the project label model, §2 "Label palette"), status chip. Draggable (freeform/lanes). States: dragging, drop-target.
 - **CMP-09 Status chip** (CMP used in card/inspector/lanes) — shows `status`; click cycles (INT-04). One chip component, used everywhere status appears.
 - **CMP-10 Tree node** (CMP-02 content) — disclosure, title, type icon, label dot, status dot. States: selected, drag, drop-before/into/after, rename-inline.
 - **CMP-11 Tag chip / Folder item** (SCR-01) — filter toggles. States: active-filter.
