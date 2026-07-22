@@ -252,7 +252,8 @@ The wireframe wears a deliberate hand-drawn "sketch skin" that is a fidelity sig
 - E2E (Playwright) in `tests/`: each user-visible FR as a flow. For LaTeX (FR-056/058): core doc compiles offline; uncached package fails offline → fetches+caches online → compiles offline thereafter.
 - Persistence tests use `fake-indexeddb`.
 - An FR is not Done until its acceptance criteria are covered by at least one automated test.
-- Machine note (this dev box): run Playwright with `env -u LD_LIBRARY_PATH bun run test:e2e` (Zed flatpak pollutes LD_LIBRARY_PATH and breaks Chromium; see docs/spikes/phase0-REPORT.md).
+- **e2e runs against the PRODUCTION build (`build` + `preview`); dev-mode differences (worker module semantics — Vite serves workers as ESM in dev regardless of `worker.format` — transform behaviour) are ONLY covered by the dev smoke spec (`tests/dev-smoke.test.ts`, `bun run test:e2e:dev` against `bun dev`). Run it after touching ANY worker.**
+- Machine note (this dev box): run Playwright with `env -u LD_LIBRARY_PATH bun run test:e2e` (Zed flatpak pollutes LD_LIBRARY_PATH and breaks Chromium; see docs/spikes/phase0-REPORT.md). Same for `test:e2e:dev`. NB: `bun dev`'s Vite server can orphan on its port between runs — `pkill -f "vite dev"` if a stale server serves old worker code.
 
 ## Future (post-MVP, do NOT build now)
 - **LaTeX is IN scope for v1** (DR-009) — both engines ship. The only post-MVP fallback is the disabled "coming soon" chip, used *only* if LaTeX integration threatens the launch date.

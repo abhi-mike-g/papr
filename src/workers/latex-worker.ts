@@ -1,8 +1,11 @@
 /// <reference lib="webworker" />
 // FR-055: LaTeX compiles OFF the main thread (DR-005, NFR-02) by driving the
-// UNMODIFIED texlyre-busytex pipeline — importScripts of the synced
-// /busytex/ assets, never a fork (DR-011). This is a CLASSIC worker (Vite's
-// iife worker output) because busytex_pipeline.js is a classic script.
+// UNMODIFIED texlyre-busytex pipeline — loaded from the synced /busytex/
+// assets, never a fork (DR-011). busytex_pipeline.js is a CLASSIC script: the
+// production build runs this worker as an iife (classic) worker so importScripts
+// loads it, but `bun dev` serves it as an ES-module worker (importScripts
+// doesn't exist there) — so the loader is context-agnostic (loadClassicScript).
+// Both paths evaluate the pipeline UNCHANGED in the worker global scope.
 //
 // Heavy loading happens here, lazily: constructing the pipeline starts the
 // one-time engine download (busytex.wasm ~32.5 MB + texlive-basic ~90.8 MB),
@@ -97,9 +100,30 @@ function onPrint(line: string): void {
 	// separate affordance would only flicker.
 }
 
-function ensurePipeline(): BusytexPipeline {
+/**
+ * Load a CLASSIC script into the worker global scope, working in BOTH worker
+ * types (production iife worker vs `bun dev` module worker). importScripts is a
+ * WorkerGlobalScope method present in BOTH — but in a MODULE worker calling it
+ * throws "Module scripts don't support importScripts()", so a `typeof` check
+ * can't tell the two apart. Try it (the production/iife path); on failure (dev's
+ * module worker) fetch the classic source and run it via INDIRECT eval, which —
+ * like importScripts — evaluates the script in the global scope (defining
+ * `BusytexPipeline` on `self`). The vendor pipeline stays UNMODIFIED (DR-011);
+ * the eval branch is only ever reached in dev.
+ */
+async function loadClassicScript(url: string): Promise<void> {
+	try {
+		importScripts(url);
+		return;
+	} catch {
+		const source = await (await fetch(url)).text();
+		(0, eval)(source);
+	}
+}
+
+async function ensurePipeline(): Promise<BusytexPipeline> {
 	if (pipeline) return pipeline;
-	importScripts(`${BUSYTEX_BASE}busytex_pipeline.js`);
+	await loadClassicScript(`${BUSYTEX_BASE}busytex_pipeline.js`);
 	postStatus({ kind: 'booting', label: DOWNLOAD_LABEL });
 	pipeline = new BusytexPipeline(
 		`${BUSYTEX_BASE}busytex.js`,
@@ -110,7 +134,12 @@ function ensurePipeline(): BusytexPipeline {
 		onPrint,
 		() => postStatus({ kind: 'idle' }),
 		true,
-		BusytexPipeline.ScriptLoaderWorker
+		// The vendor's own ScriptLoaderWorker is bare `self.importScripts`, which
+		// throws in the dev module worker — so pass our context-agnostic loader
+		// as the pipeline's script_loader (a documented constructor param, not a
+		// fork). It loads the data packages (busytex.js, texlive-basic.js) the
+		// same way in both worker types.
+		loadClassicScript
 	);
 	return pipeline;
 }
@@ -122,7 +151,7 @@ function failure(id: number, diagnostics: TypesetDiagnostic[], log = ''): void {
 async function handleCompile(request: CompileRequest): Promise<void> {
 	let engine: BusytexPipeline;
 	try {
-		engine = ensurePipeline();
+		engine = await ensurePipeline();
 	} catch (error) {
 		failure(request.id, [
 			{

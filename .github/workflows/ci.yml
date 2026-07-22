@@ -47,6 +47,13 @@ jobs:
       - name: E2E tests
         run: bun run test:e2e
 
+      # Dev-mode smoke: the regression gate for dev/prod worker asymmetry. Runs
+      # a small spec against `bun dev` (ES-module workers) — see
+      # tests/dev-smoke.test.ts. reuseExistingServer is off under CI, so this
+      # starts + tears down its own dev server.
+      - name: Dev-mode smoke (worker parity)
+        run: bun run test:e2e:dev
+
       - name: Upload Playwright report on failure
         if: failure()
         uses: actions/upload-artifact@v4

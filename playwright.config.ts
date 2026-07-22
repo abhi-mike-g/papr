@@ -2,6 +2,9 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
 	testDir: 'tests',
+	// The dev-mode smoke runs against `bun dev` via playwright.dev.config.ts, not
+	// this production-build config — exclude it here.
+	testIgnore: 'dev-smoke.test.ts',
 	// 8 GB dev box — typeset engines OOM under parallel Chromium, so run serial
 	// LOCALLY. CI runners have the headroom, so let Playwright parallelize there
 	// (the LaTeX suite stays serial via its own describe.serial regardless).

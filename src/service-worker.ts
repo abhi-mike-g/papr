@@ -12,8 +12,13 @@ import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { handlePaprTex, isPaprTexRequest } from '$lib/typeset/latex/papr-tex-handler';
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
-const manifest = (self as unknown as { __WB_MANIFEST: Parameters<typeof precacheAndRoute>[0] })
-	.__WB_MANIFEST;
+// __WB_MANIFEST is injected by @vite-pwa/sveltekit at BUILD time. In `bun dev`
+// the plugin is inactive, so it is undefined — default to [] so this SW still
+// evaluates + registers cleanly in dev (no precache there, which is correct;
+// otherwise precacheAndRoute(undefined) throws "script evaluation failed").
+const manifest =
+	(self as unknown as { __WB_MANIFEST?: Parameters<typeof precacheAndRoute>[0] }).__WB_MANIFEST ??
+	[];
 
 // App-shell precache (cache-first for hashed JS/CSS/fonts + the app entry "/").
 // The LaTeX/Typst/tex-store payloads are excluded in the plugin config — lazy +
