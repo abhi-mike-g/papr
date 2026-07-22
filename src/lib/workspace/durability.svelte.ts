@@ -29,3 +29,22 @@ export async function initDurability(): Promise<void> {
 export function getDurabilityState(): { state: DurabilityState } {
 	return durability;
 }
+
+/**
+ * Re-request persistence and update the shared state (the Settings storage
+ * section's "Request" button; FR-111). Kept here so the status bar reflects it
+ * too. If already persisted this is a no-op re-read.
+ */
+export async function refreshDurability(): Promise<void> {
+	try {
+		const current = await getDurability();
+		if (!current.supported) {
+			durability.state = 'unsupported';
+			return;
+		}
+		const status = current.persisted ? current : await requestPersistence();
+		durability.state = status.persisted ? 'persisted' : 'best-effort';
+	} catch {
+		durability.state = 'unsupported';
+	}
+}

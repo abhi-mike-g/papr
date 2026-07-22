@@ -355,24 +355,25 @@
 		outline: none;
 		color: var(--text);
 		font-family: var(--font-ui);
-		font-size: var(--fs-400);
-		line-height: var(--lh-loose);
+		/* User-configurable base (FR-121); headings scale in em off it. */
+		font-size: var(--editor-fs);
+		line-height: var(--editor-lh);
 	}
 	:global(.papr-prose > * + *) {
 		margin-top: 0.75em;
 	}
 	:global(.papr-prose h1) {
-		font-size: var(--fs-600);
+		font-size: 1.5em;
 		line-height: var(--lh-tight);
 		font-weight: 700;
 	}
 	:global(.papr-prose h2) {
-		font-size: var(--fs-500);
+		font-size: 1.25em;
 		line-height: var(--lh-tight);
 		font-weight: 700;
 	}
 	:global(.papr-prose h3) {
-		font-size: var(--fs-400);
+		font-size: 1em;
 		font-weight: 700;
 	}
 	:global(.papr-prose a) {

@@ -40,9 +40,12 @@
 	--lh-normal: 1.5;
 	--lh-loose: 1.75;
 
-	/* Editor page measure — a user setting (FR-121); read as a token, never a
-	   literal. The visual/settings pass makes it adjustable. */
+	/* Editor typography — user settings (FR-121), read as tokens, never
+	   literals. The Settings screen overrides these on <html> live; the
+	   defaults here match the fixed tokens they replaced. */
 	--measure: 46rem;
+	--editor-fs: var(--fs-400);
+	--editor-lh: var(--lh-loose);
 
 	/* production radius is symmetric — the wireframe wobble is skin-only */
 	--radius-sm: 4px;

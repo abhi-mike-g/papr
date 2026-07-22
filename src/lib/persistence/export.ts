@@ -8,9 +8,14 @@ import { db } from './db';
 import { readBlob, writeBlob } from './opfs';
 import { saveFileToDisk } from './fsa';
 import { getDiagramByOwner } from './diagram-repo';
+import { collectDiagramOrphans } from './diagram-gc';
 import { listAssetsByProject } from './asset-repo';
 import { listDocumentsByProject } from './document-repo';
 import { listSnapshots } from './snapshot-repo';
+import { collectEmbedIds } from '$lib/shared/pm-embeds';
+
+// Re-exported so the print route and archive tests keep their import site.
+export { collectEmbedIds };
 import {
 	newAssetId,
 	newDiagramId,
@@ -78,21 +83,6 @@ function filenameFor(title: string, ext: string): string {
 			.replace(/[^\p{L}\p{N}]+/gu, '-')
 			.replace(/^-+|-+$/g, '') || 'document';
 	return `${slug}.${ext}`;
-}
-
-/** Every embedId referenced by excalidrawEmbed nodes in a PM document. */
-export function collectEmbedIds(content: unknown, into: Set<string> = new Set()): Set<string> {
-	if (Array.isArray(content)) {
-		for (const child of content) collectEmbedIds(child, into);
-		return into;
-	}
-	if (typeof content !== 'object' || content === null) return into;
-	const node = content as { type?: string; attrs?: { embedId?: string }; content?: unknown };
-	if (node.type === 'excalidrawEmbed' && typeof node.attrs?.embedId === 'string') {
-		into.add(node.attrs.embedId);
-	}
-	collectEmbedIds(node.content, into);
-	return into;
 }
 
 /** embedId → SVG thumbnail text, for self-contained HTML export. */
@@ -341,7 +331,8 @@ export function remapArchive(archive: ProjectArchive, now = Date.now()): Remappe
 					? (projectId as string)
 					: (embedIds.get(diagram.ownerRef) ?? diagram.ownerRef),
 			sceneRef,
-			thumbnail: hasThumb ? thumbnailRef : ''
+			thumbnail: hasThumb ? thumbnailRef : '',
+			updatedAt: now
 		} satisfies DiagramRecord;
 	});
 
@@ -371,6 +362,9 @@ export function remapArchive(archive: ProjectArchive, now = Date.now()): Remappe
 
 /** Export the whole project as a `.zip` backup to disk (FR-112). */
 export async function exportProjectZip(project: ProjectRecord): Promise<'fsa' | 'download' | null> {
+	// A backup is a natural checkpoint — clean orphaned diagram scenes first so
+	// they neither ship in the archive nor linger in OPFS (FR-044 debt).
+	await collectDiagramOrphans();
 	const archive = await gatherProjectArchive(project);
 	const entries = buildArchiveEntries(archive);
 	const result = await runTask(

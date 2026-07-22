@@ -54,3 +54,19 @@ export async function cacheTotalSize(tlVersion?: string): Promise<number> {
 		: await db.texCache.toArray();
 	return records.reduce((sum, r) => sum + r.size, 0);
 }
+
+/**
+ * Clear fetched packages (records + OPFS blobs); returns bytes freed. Safe to
+ * call anytime — a later compile re-fetches on demand (DR-011). The engine's
+ * bundled-core EM_PRELOAD_CACHE is separate and untouched.
+ */
+export async function clearPackageCache(tlVersion?: string): Promise<number> {
+	const records = tlVersion
+		? await db.texCache.where('tlVersion').equals(tlVersion).toArray()
+		: await db.texCache.toArray();
+	const freed = records.reduce((sum, r) => sum + r.size, 0);
+	for (const record of records) await deleteBlob(opfsPath(record.tlVersion, record.path));
+	if (tlVersion) await db.texCache.where('tlVersion').equals(tlVersion).delete();
+	else await db.texCache.clear();
+	return freed;
+}

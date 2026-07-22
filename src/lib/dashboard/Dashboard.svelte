@@ -167,6 +167,15 @@
 			>
 				+ New
 			</button>
+			<a
+				class="new-btn gear"
+				href={resolve('/settings')}
+				data-testid="dashboard-settings"
+				aria-label="Settings"
+				title="Settings"
+			>
+				⚙
+			</a>
 		{/snippet}
 	</Toolbar>
 
@@ -296,5 +305,17 @@
 	.new-btn.big {
 		padding: 0.6rem 1.2rem;
 		font-size: var(--fs-300);
+	}
+	/* The gear is a secondary action — not accent-filled like +New. */
+	.new-btn.gear {
+		display: inline-flex;
+		align-items: center;
+		background: var(--fill);
+		border-color: var(--border);
+		color: var(--text-soft);
+		text-decoration: none;
+	}
+	.new-btn.gear:hover {
+		color: var(--text);
 	}
 </style>

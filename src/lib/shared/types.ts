@@ -94,6 +94,9 @@ export interface DiagramRecord {
 	sceneRef: string;
 	/** OPFS key of the SVG thumbnail ('' until first save). */
 	thumbnail: string;
+	/** Last scene-save time; the orphan-GC grace window reads it (FR-044 debt).
+	 * Optional: records written before the GC landed lack it (treated as aged). */
+	updatedAt?: number;
 }
 
 export interface AssetRecord {

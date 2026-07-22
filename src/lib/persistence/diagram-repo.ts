@@ -28,7 +28,10 @@ export async function saveScene(input: {
 		id,
 		ownerRef: input.ownerRef,
 		sceneRef,
-		thumbnail: input.thumbnail ? thumbnailRef : ((await db.diagrams.get(id))?.thumbnail ?? '')
+		thumbnail: input.thumbnail ? thumbnailRef : ((await db.diagrams.get(id))?.thumbnail ?? ''),
+		// Stamps every save so the orphan-GC can spare freshly-orphaned scenes
+		// (undo-safe grace window; FR-044 debt).
+		updatedAt: Date.now()
 	};
 	await db.diagrams.put(record);
 	return record;

@@ -184,7 +184,7 @@ projects   (id, name, type['note'|'book'|'typst'|'latex'|'diagram'], folderId, t
 documents  (id, projectId, parentId, order, title, type['chapter'|'scene'|'note'|
             'research'|'folder'|'typeset-file'], engine?['typst'|'latex'], content,
             synopsis, label, status, metadata?)
-diagrams   (id, ownerRef, sceneRef, thumbnail)        // sceneRef, thumbnail → OPFS
+diagrams   (id, ownerRef, sceneRef, thumbnail, updatedAt?)  // refs → OPFS; updatedAt = last save (orphan-GC grace)
 assets     (id, projectId, kind['pdf'|'image'|'web'], blobRef, filename, meta)  // blobRef → OPFS
 snapshots  (id, documentId, content, createdAt, label)
 folders    (id, name, order)
@@ -426,7 +426,7 @@ Capability → FRs → primary Screen(s) → owning Module(s).
 **Out of scope (MVP):** accounts/auth, real-time collaboration, cloud sync, comments/mentions, notifications, org workspaces (DR-008).
 **Licensing:** papr is **AGPL-3.0-or-later** — single license, no dual licensing, no CLA (inbound = outbound). The engine dependency `texlyre-busytex` (AGPL-3.0-or-later) is used as-is (DR-011).
 **Watch-items:** LaTeX engine integration risk (if it threatens launch, fall back to a disabled chip per DR-009 — a generic schedule escape hatch only); first-use LaTeX download size + operating the papr-published package store (DR-011, NFR-07); typst.ts cadence vs upstream (DR-005); large-document performance (NFR-06); codemirror-lang-typst 0.4.0 incremental-reparse wasm panic — papr wraps it with a full-reparse guard (`typst-resilient.ts`); drop the wrapper only when an upstream fix ships and is verified against rapid-edit sequences; full tex store build + publication deferred to release prep — dev and e2e use the local fixture (`make-tex-store-fixture.ts`), the builder (`build-tex-core.ts`) is implemented and unit-tested, and the default endpoint flips to the published store at release (FR-057).
-**Known debt:** PM-keyboard deletion of an `excalidrawEmbed` orphans its `diagrams` record (a NodeView cannot distinguish delete from unmount). Resolved by a Phase 9 GC sweep: on project open/export, diff `diagrams` ownerRefs against embed ids present in the project's documents; clean orphans older than a grace window (undo-safe).
+**Resolved debt:** PM-keyboard deletion of an `excalidrawEmbed` orphaned its `diagrams` record (a NodeView cannot distinguish delete from unmount). Fixed in Phase 9 by `persistence/diagram-gc.ts` — a global sweep run on project open and before export: a diagram whose `ownerRef` is neither a project id nor an embed id present in ANY document, and older than a 5-min grace (`updatedAt`), is collected (undo-safe). Global (not per-project) because embed ids are unique and diagrams carry no `projectId`, so "unreferenced anywhere" is the only safe orphan test.
 
 ---
 

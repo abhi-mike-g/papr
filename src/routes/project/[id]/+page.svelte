@@ -4,6 +4,7 @@
 	// typst/latex → SCR-05 (one typeset mode, two engines — DR-005).
 	import { page } from '$app/state';
 	import { getProject } from '$lib/persistence/project-repo';
+	import { collectDiagramOrphans } from '$lib/persistence/diagram-gc';
 	import WorkspaceShell from '$lib/workspace/WorkspaceShell.svelte';
 	import NoteMode from '$lib/editor/NoteMode.svelte';
 	import BookMode from '$lib/editor/BookMode.svelte';
@@ -12,6 +13,13 @@
 	import type { ProjectId } from '$lib/shared/types';
 
 	const projectId = $derived(page.params.id as ProjectId);
+
+	// Opportunistic diagram-orphan GC on project open (FR-044 debt); a global,
+	// undo-safe sweep — cheap at this cadence, writes no tracked state.
+	$effect(() => {
+		void projectId; // re-run once per project opened
+		void collectDiagramOrphans();
+	});
 </script>
 
 {#await getProject(projectId)}

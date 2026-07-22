@@ -59,7 +59,7 @@ projects   (id, name, type['note'|'book'|'typst'|'latex'|'diagram'], folderId, t
 documents  (id, projectId, parentId, order, title, type['chapter'|'scene'|'note'|
             'research'|'folder'|'typeset-file'], engine?['typst'|'latex'], content,
             synopsis, label, status, metadata?)
-diagrams   (id, ownerRef, sceneRef, thumbnail)        // sceneRef, thumbnail → OPFS
+diagrams   (id, ownerRef, sceneRef, thumbnail, updatedAt?)  // refs → OPFS; updatedAt = last save (orphan-GC grace)
 assets     (id, projectId, kind['pdf'|'image'|'web'], blobRef, filename, meta)  // blobRef → OPFS
 snapshots  (id, documentId, content, createdAt, label)
 folders    (id, name, order)
