@@ -1,7 +1,12 @@
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { SvelteKitPWA } from '@vite-pwa/sveltekit';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
+
+// Per-build revision for the precached SPA entry (invalidates the offline
+// shell on each deploy).
+const swRevision = String(Date.now());
 
 // `mode` is 'test' under Vitest, 'production'/'development' for build/dev.
 export default defineConfig(({ mode }) => ({
@@ -19,7 +24,60 @@ export default defineConfig(({ mode }) => ({
 			// (DR-001; Phase 0 spike A). The deploy host must rewrite unknown
 			// paths to index.html.
 			adapter: adapter({ fallback: 'index.html' })
-		})
+		}),
+		// PWA (FR-130): Workbox precache of the app shell via injectManifest, so
+		// the SAME service worker also carries the /papr-tex/ resolver (DR-011) —
+		// one worker, one root scope, no registration interplay (Phase 9
+		// unification). SvelteKit registers src/service-worker.ts; this plugin
+		// injects the precache manifest into it. Skip in Vitest.
+		...(mode === 'test'
+			? []
+			: [
+					SvelteKitPWA({
+						strategies: 'injectManifest',
+						srcDir: 'src',
+						filename: 'service-worker.ts',
+						registerType: 'autoUpdate',
+						// SvelteKit already registers the service worker; don't double up.
+						injectRegister: false,
+						injectManifest: {
+							globPatterns: ['**/*.{js,css,html,svg,ico,png,woff,woff2}'],
+							// Lazy, multi-MB engine payloads never enter the shell precache
+							// (NFR-01): busytex + typst wasm/fonts, the tex-store fixture,
+							// excalidraw assets.
+							globIgnores: [
+								'**/busytex/**',
+								'**/typst-assets/**',
+								'**/tex-store/**',
+								'**/excalidraw-assets/**'
+							],
+							maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+							// The adapter-static SPA fallback isn't in the client output when
+							// the plugin globs, so add the app entry ("/") explicitly — the SW
+							// fetches + caches it at install for offline navigations (FR-130).
+							// The per-build revision invalidates it on each deploy.
+							additionalManifestEntries: [{ url: '/', revision: swRevision }]
+						},
+						manifest: {
+							name: 'papr — local-first writing studio',
+							short_name: 'papr',
+							description:
+								'A local-first writing studio: notes, books, diagrams, and typesetting — all in your browser.',
+							// Manifest JSON needs literal colors (not CSS vars); these mirror
+							// the light-theme --bg token (Design.md §2).
+							theme_color: '#f6f4ee',
+							background_color: '#f6f4ee',
+							display: 'standalone',
+							start_url: '/',
+							scope: '/',
+							icons: [
+								{ src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+								{ src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' }
+							]
+						},
+						kit: { adapterFallback: 'index.html' }
+					})
+				])
 	],
 	// Under Vitest only, resolve Svelte's browser build so component tests can
 	// mount() in jsdom (the server build has no mount). Scoped to test mode so the

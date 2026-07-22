@@ -243,7 +243,7 @@ src/lib/
 src/routes/      / (dashboard) and /project/[id] (dispatches mode by type); client-only
 src/workers/     typst-worker (Typst compile) · latex-worker (texlyre-busytex compile)
                  · export-worker (DOM-less render + PDF)
-src/service-worker/  papr-tex route (`/papr-tex/` → LaTeX package resolver, DR-011)
+src/service-worker.ts  unified SW (FR-130): Workbox app-shell precache + `/papr-tex/` LaTeX resolver (DR-011), one root scope
 scripts/         build-tex-core.ts (produces the bundled LaTeX core pack AND the
                  long-tail static package store, DR-011)
 ```
@@ -393,7 +393,7 @@ Capability → FRs → primary Screen(s) → owning Module(s).
 | Book workspace | FR-020–025 | SCR-04 | `binder/`, `editor/`, `shared/` |
 | Editor core | FR-030–033 | SCR-03, SCR-04 | `editor/` |
 | Diagram | FR-040–045 | SCR-06 | `diagram/`, `editor/extensions/diagram`, `persistence/` |
-| Typesetting (Typst & LaTeX) | FR-050–058 | SCR-05 | `typeset/`, `workers/{typst,latex}-worker`, `service-worker/papr-tex`, `persistence/tex-cache-repo` |
+| Typesetting (Typst & LaTeX) | FR-050–058 | SCR-05 | `typeset/`, `workers/{typst,latex}-worker`, `service-worker.ts` (+ `typeset/latex/papr-tex-handler`), `persistence/tex-cache-repo` |
 | Math & code | FR-060–061 | SCR-03, SCR-04 | `editor/extensions/{math,code}-block` |
 | Corkboard | FR-070–074 | SCR-10 | `corkboard/`, `binder/` |
 | Snapshots | FR-080–082 | SCR-08 | `snapshots/`, `persistence/` |

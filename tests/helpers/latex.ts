@@ -95,3 +95,29 @@ export async function createLatexProject(page: Page) {
 	await page.getByTestId('new-project').click();
 	await page.getByTestId('chooser-latex').click();
 }
+
+/**
+ * The persisted project type (the active engine, FR-054) straight from
+ * IndexedDB. The chip write is async; poll this before a reload so the
+ * "persists across reload" assertion doesn't race the commit.
+ */
+export function projectType(page: Page, id: string): Promise<string | null> {
+	return page.evaluate(
+		(pid) =>
+			new Promise<string | null>((resolve) => {
+				const open = indexedDB.open('papr');
+				open.onsuccess = () => {
+					try {
+						const tx = open.result.transaction('projects', 'readonly');
+						const get = tx.objectStore('projects').get(pid);
+						get.onsuccess = () => resolve(get.result ? (get.result.type ?? null) : null);
+						get.onerror = () => resolve(null);
+					} catch {
+						resolve(null);
+					}
+				};
+				open.onerror = () => resolve(null);
+			}),
+		id
+	);
+}

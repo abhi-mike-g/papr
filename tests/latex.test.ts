@@ -6,6 +6,7 @@ import {
 	coreDoc,
 	pdfFrame,
 	pdfUrl,
+	projectType,
 	putSetting,
 	replaceSource,
 	texCacheKeys
@@ -212,8 +213,9 @@ test.describe.serial('LaTeX engine on one shared page', () => {
 		await expect(page.locator('[data-testid="file-row"][data-title="main.typ"]')).toBeVisible();
 		await expect(page.getByTestId('preview-svg')).toBeVisible({ timeout: 60_000 });
 
-		// Persisted: reload → still Typst.
-		await page.waitForTimeout(300);
+		// Persisted: wait for the chip's project-type write to commit, then reload.
+		const projectId = page.url().split('/project/')[1].split(/[/?#]/)[0];
+		await expect.poll(() => projectType(page, projectId)).toBe('typst');
 		await page.reload();
 		await expect(page.getByTestId('segment-typst')).toHaveAttribute('aria-checked', 'true', {
 			timeout: 15_000

@@ -4,6 +4,12 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="text-scale" content="scale" />
+		<!-- PWA (FR-130): the manifest link isn't auto-injected into the
+		     adapter-static SPA fallback, so it lives here. theme-color values are
+		     literal (meta, not CSS) and mirror the --bg tokens (Design.md §2). -->
+		<link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
+		<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f4ee" />
+		<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#211f1c" />
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">

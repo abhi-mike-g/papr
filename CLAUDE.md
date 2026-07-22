@@ -115,8 +115,9 @@ src/
 │   ├── typst-worker.ts      # Typst WASM compilation
 │   ├── latex-worker.ts      # texlyre-busytex WASM compilation
 │   └── export-worker.ts     # DOM-less HTML/MD render + PDF assembly
-├── service-worker/
-│   └── papr-tex.ts          # /papr-tex/ route → LaTeX package resolver (DR-011)
+├── service-worker.ts        # unified SW (FR-130): Workbox app-shell precache
+│                            #   + /papr-tex/ resolver, one root scope (DR-011).
+│                            #   Resolver handler: lib/typeset/latex/papr-tex-handler.ts
 ├── scripts/
 │   └── build-tex-core.ts    # produces the LaTeX core pack + long-tail static store (DR-011)
 └── static/
@@ -175,7 +176,7 @@ Typesetting (Typst AND LaTeX) is a distinct mode (a mini in-browser typeset IDE)
 
 ### LaTeX packages — hybrid resolver, bundle + fetch-and-cache (DR-011)
 LaTeX is not self-contained. Resolve missing packages on the engine's kpathsea miss in order: **(1) bundled core in OPFS → (2) OPFS fetch-cache → (3) remote on-demand server → (4) offline-miss: named "package `X` unavailable offline" diagnostic.** Transitive deps resolve automatically (each miss re-enters the loop).
-- Point the engine's **`remoteEndpoint` compile option** at `/papr-tex/`, a **Service Worker route** (`service-worker/papr-tex.ts`) that runs the resolver — on a kpathsea miss the engine issues a sync XHR `GET /papr-tex/{kpseFormat}/{filename}`. DO NOT fork the engine.
+- Point the engine's **`remoteEndpoint` compile option** at `/papr-tex/`, a **Service Worker route** (handler `lib/typeset/latex/papr-tex-handler.ts`, wired into the unified `service-worker.ts`) that runs the resolver — on a kpathsea miss the engine issues a sync XHR `GET /papr-tex/{kpseFormat}/{filename}`. DO NOT fork the engine.
 - Resolver hardening: **validate responses (content-type/magic bytes) — NEVER trust a bare 200** (SPA fallbacks return `index.html` for missing files); 404 non-package probes fast (kpathsea also probes `.aux`/`.vf`; the engine keeps a persistent miss list).
 - Newly fetched packages write through to OPFS via `tex-cache-repo` (app-global `texCache`, keyed by `path`+`tlVersion`); dedupe in-flight requests for the same path.
 - The bundled core is produced by `scripts/build-tex-core.ts` (run with bun), pinned to a TeX Live version; it downloads on first LaTeX use (one-time, ~123 MB uncompressed — serve compressed, show progress) into the engine's `EM_PRELOAD_CACHE`.
