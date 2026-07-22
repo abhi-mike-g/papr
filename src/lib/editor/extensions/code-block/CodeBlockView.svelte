@@ -137,7 +137,7 @@
 		overflow: hidden;
 	}
 	.code-block.selected {
-		outline: 2px solid var(--accent-soft);
+		outline: 2px solid var(--accent);
 	}
 	/* Programmatic-only focus target (tabindex=-1) while CodeMirror loads —
 	   the ring belongs to .selected and the inner editor, not the shell. */

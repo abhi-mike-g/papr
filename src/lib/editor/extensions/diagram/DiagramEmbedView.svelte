@@ -108,7 +108,7 @@
 		border-radius: var(--radius);
 	}
 	.embed.selected {
-		outline: 2px solid var(--accent-soft);
+		outline: 2px solid var(--accent);
 	}
 	.thumb {
 		display: block;

@@ -52,7 +52,7 @@ Production theming = **Tailwind for layout/spacing + CSS custom properties for t
 | `--text` | `#2c2a26` | Primary text & icons ("ink") |
 | `--text-soft` | `#5a574f` | Secondary text, captions |
 | `--accent` | `#2f6db0` | THE single accent — active, selection, primary actions only |
-| `--accent-soft` | `#bfd4ea` | Accent backgrounds, selected-row fills, focus rings |
+| `--accent-soft` | `#bfd4ea` | Accent backgrounds, selected-row fills (NOT focus rings — those use `--accent`, WCAG 1.4.11) |
 | `--marker` | `rgba(255,209,71,.55)` | Highlighter; used sparingly |
 
 > **Restraint rule:** one accent only. No gradients, no decorative color. Every colored element earns its place (principle §9.5).
@@ -294,7 +294,7 @@ Template per screen: **Intent · Entry · Layout · Components · States · Inte
 
 Applies to every screen/component:
 - **Keyboard:** all interactive elements reachable and operable; logical tab order; tree uses roving tabindex + arrow keys; modals trap focus and close on Esc; drag-drop has a keyboard alternative.
-- **Focus:** visible focus ring using `--accent-soft`; never remove outlines without a replacement.
+- **Focus:** visible focus ring using `--accent` (2px); never remove outlines without a replacement. (Changed from `--accent-soft` in the Phase 9 a11y pass: `--accent-soft` scores only 1.38:1 / 2.16:1 against the page in light/dark and fails WCAG 1.4.11's 3:1 for focus indicators; `--accent` scores 4.85:1 / 6.35:1.)
 - **Contrast:** text meets WCAG AA against its background token; status colors are not the *only* signal (pair with text/label).
 - **Semantics:** buttons are buttons, headings are headings; icon-only controls have `aria-label`; toggle controls expose pressed/selected state.
 - **Live regions:** compile errors (SCR-05), durability changes, and async results announce politely.

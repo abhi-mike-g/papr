@@ -90,7 +90,7 @@
 	}
 	.trigger:focus-visible,
 	.item:focus-visible {
-		outline: 2px solid var(--accent-soft);
+		outline: 2px solid var(--accent);
 	}
 	.menu {
 		position: absolute;

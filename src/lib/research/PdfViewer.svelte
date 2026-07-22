@@ -160,7 +160,7 @@
 		outline: 2px solid var(--accent);
 	}
 	.thumb:focus-visible {
-		outline: 2px solid var(--accent-soft);
+		outline: 2px solid var(--accent);
 	}
 	.num {
 		position: absolute;

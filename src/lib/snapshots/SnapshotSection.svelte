@@ -116,7 +116,7 @@
 		background: var(--accent-soft);
 	}
 	.mini:focus-visible {
-		outline: 2px solid var(--accent-soft);
+		outline: 2px solid var(--accent);
 		outline-offset: 1px;
 	}
 	.empty {

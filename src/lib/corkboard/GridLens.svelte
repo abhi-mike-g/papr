@@ -65,7 +65,7 @@
 		color: var(--text);
 	}
 	.add:focus-visible {
-		outline: 2px solid var(--accent-soft);
+		outline: 2px solid var(--accent);
 		outline-offset: 1px;
 	}
 </style>

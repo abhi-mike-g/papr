@@ -217,7 +217,7 @@ The wireframe wears a deliberate hand-drawn "sketch skin" that is a fidelity sig
 - All persistence (Dexie/OPFS/FSA) goes through `persistence/` repositories. Components never call those APIs directly.
 - Debounce editor content saves (500ms); flush on document switch so no edits are lost.
 - Components must implement the states their `CMP-##` lists (default/hover/focus-visible/active/disabled, + loading/empty/error for data).
-- Accessibility baseline (NFR-04): keyboard-operable, visible focus via `--accent-soft`, AA contrast, status never signaled by color alone, `prefers-reduced-motion` respected, modals trap focus + close on Esc, trees use roving tabindex + arrow keys with a keyboard drag-drop alternative.
+- Accessibility baseline (NFR-04): keyboard-operable, visible focus via `--accent` (2px outline; `--accent-soft` fails WCAG 1.4.11's 3:1 — Phase 9 a11y pass), AA contrast, status never signaled by color alone, `prefers-reduced-motion` respected, modals trap focus + close on Esc, trees use roving tabindex + arrow keys with a keyboard drag-drop alternative.
 - English-only strings for MVP (no i18n).
 - Use `crypto.randomUUID()` for all IDs.
 

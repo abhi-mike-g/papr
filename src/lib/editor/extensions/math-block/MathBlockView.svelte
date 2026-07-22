@@ -166,7 +166,7 @@
 		border-radius: var(--radius);
 	}
 	.math-block.selected {
-		outline: 2px solid var(--accent-soft);
+		outline: 2px solid var(--accent);
 	}
 	.rendered,
 	.empty,

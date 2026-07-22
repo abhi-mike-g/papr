@@ -136,7 +136,7 @@
 		color: var(--text);
 	}
 	.close:focus-visible {
-		outline: 2px solid var(--accent-soft);
+		outline: 2px solid var(--accent);
 	}
 	.body {
 		flex: 1;

@@ -148,7 +148,7 @@
 	.swatch:focus-visible,
 	.new:focus-visible,
 	.mini:focus-visible {
-		outline: 2px solid var(--accent-soft);
+		outline: 2px solid var(--accent);
 		outline-offset: 1px;
 	}
 	.dot {

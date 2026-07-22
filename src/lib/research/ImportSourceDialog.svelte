@@ -183,7 +183,7 @@
 	.kind:focus-visible,
 	.mini:focus-visible,
 	.input:focus-visible {
-		outline: 2px solid var(--accent-soft);
+		outline: 2px solid var(--accent);
 	}
 	.glyph {
 		font-family: var(--font-mono);

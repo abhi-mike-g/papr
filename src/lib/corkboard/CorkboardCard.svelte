@@ -114,7 +114,7 @@
 		border-color: var(--text-soft);
 	}
 	.card:focus-visible {
-		outline: 2px solid var(--accent-soft);
+		outline: 2px solid var(--accent);
 		outline-offset: 1px;
 	}
 	.card.selected {

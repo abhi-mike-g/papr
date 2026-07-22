@@ -217,7 +217,7 @@
 		background: var(--accent-soft);
 	}
 	.row:focus-visible {
-		outline: 2px solid var(--accent-soft);
+		outline: 2px solid var(--accent);
 		outline-offset: -2px;
 	}
 	.name {

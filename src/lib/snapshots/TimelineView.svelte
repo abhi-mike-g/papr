@@ -92,7 +92,7 @@
 		border-radius: var(--radius);
 	}
 	.strip:focus-visible {
-		outline: 2px solid var(--accent-soft);
+		outline: 2px solid var(--accent);
 		outline-offset: 1px;
 	}
 	.frame {
@@ -125,7 +125,7 @@
 		cursor: not-allowed;
 	}
 	.compare:focus-visible {
-		outline: 2px solid var(--accent-soft);
+		outline: 2px solid var(--accent);
 		outline-offset: 1px;
 	}
 </style>
