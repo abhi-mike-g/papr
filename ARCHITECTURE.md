@@ -294,6 +294,7 @@ Each FR: a testable statement + acceptance criteria (AC). Screens/modules are in
 - **FR-031 Persistence.** Content is ProseMirror JSON, autosaved debounced ~500ms via `document-repo`. *AC:* edits survive reload; no save bypasses the repository.
 - **FR-032 Insert blocks.** Insert math, code, and diagram blocks via toolbar and slash menu. *AC:* each inserts the correct custom node; round-trips through save/reload.
 - **FR-033 Live status bar.** Word count and cursor position update live (mono type).
+- **FR-034 Document font family.** Rich-text documents support **per-selection** font family — a formatting mark on the existing `TextStyle` extension (present since Phase 2), like Word/Docs. The mark stores a font **catalog id** (`fonts/catalog.ts`), resolved to a CSS stack at render time (never a raw font name in content). Note + book modes only; typeset modes are engine-controlled (DR-005). Schema evolution via the TipTap Migrations API (DR-002); a picker (CMP-19) in the ribbon applies/clears it, grouped by category and previewed in-face. Non-core fonts load on demand, self-hosted (never a CDN). *AC:* applying a font to a selection survives save/reload and renders in that face; a pre-mark document round-trips byte-unchanged through the migration load; the mark is never offered in typeset modes; export carries the resolved stack (HTML/DOCX) and drops it cleanly (Markdown/TXT).
 
 ### E — Diagram (SCR-06)
 - **FR-040 Standalone canvas.** A `diagram` project is a full Excalidraw canvas, plain until acted upon.
@@ -347,7 +348,7 @@ Each FR: a testable statement + acceptance criteria (AC). Screens/modules are in
 
 ### M — Settings & Theming (SCR-09)
 - **FR-120 Settings shell.** Nav + form spine, a global search across all sections, and a live preview that appears **only when a setting changes**. *AC:* search finds settings across sections; changing theme/accent/font-size/line-height/width updates a live sample before commit.
-- **FR-121 Theme & typography.** Light/dark + accent, font-size, line-height, page width; persisted; applied via `data-theme` + CSS tokens. *AC:* reload preserves the theme; tokens update without a full reload.
+- **FR-121 Theme & typography.** Light/dark + accent, font-size, line-height, page width, and **UI font family** (default Comfortaa — the brand face — user-overridable from the font catalog; replaces the `--font-ui` token value, `--font-mono` stays independent); persisted; applied via `data-theme` + CSS tokens. The UI-font picker is CMP-19 (the same component as FR-034), in the Appearance section (SCR-09); non-default fonts load on demand, self-hosted (never a CDN). *AC:* reload preserves the theme AND the UI font; tokens update without a full reload; the UI font never overrides `--font-mono`; the live preview reflects the chosen UI font before commit.
 - **FR-122 Keybindings.** Configurable shortcuts incl. a vim-mode toggle (feeds FR-061 / Typst editing).
 
 ### N — PWA / Offline
@@ -391,7 +392,7 @@ Capability → FRs → primary Screen(s) → owning Module(s).
 | Dashboard & projects | FR-001–005 | SCR-01, SCR-02 | `dashboard/`, `persistence/` |
 | Plain note | FR-010–014 | SCR-03 | `editor/` |
 | Book workspace | FR-020–025 | SCR-04 | `binder/`, `editor/`, `shared/` |
-| Editor core | FR-030–033 | SCR-03, SCR-04 | `editor/` |
+| Editor core | FR-030–034 | SCR-03, SCR-04 | `editor/`, `fonts/` |
 | Diagram | FR-040–045 | SCR-06 | `diagram/`, `editor/extensions/diagram`, `persistence/` |
 | Typesetting (Typst & LaTeX) | FR-050–058 | SCR-05 | `typeset/`, `workers/{typst,latex}-worker`, `service-worker.ts` (+ `typeset/latex/papr-tex-handler`), `persistence/tex-cache-repo` |
 | Math & code | FR-060–061 | SCR-03, SCR-04 | `editor/extensions/{math,code}-block` |
@@ -400,7 +401,7 @@ Capability → FRs → primary Screen(s) → owning Module(s).
 | Research | FR-090–092 | SCR-07 | `research/`, `persistence/` |
 | Export | FR-100–101 | (all editors) | `editor/export`, `persistence/export`, `workers/export-worker` |
 | Persistence/durability | FR-110–113 | status bar (all) | `persistence/` |
-| Settings & theming | FR-120–122 | SCR-09 | `settings/`, `shared/` |
+| Settings & theming | FR-120–122 | SCR-09 | `settings/`, `shared/`, `fonts/` |
 | PWA/offline | FR-130 | — | app shell, `vite-plugin-pwa` |
 
 ---

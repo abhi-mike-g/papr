@@ -161,7 +161,7 @@ Tailwind for layout/spacing; **CSS custom properties for color/type tokens**; to
 /* [data-theme="dark"] overrides the SAME names */
 ```
 Pass the matching value to Excalidraw's `theme` prop so the canvas tracks the app.
-**Typography:** Comfortaa is the UI + content face. `--font-mono` is RESERVED for code, file names, word counts, timestamps, and status metadata. Rule: **mono = machine/data, Comfortaa = human/content.** Editor font-size/line-height/page-width are user settings — read from tokens, not literals.
+**Typography:** Comfortaa is the **default** UI face (brand identity), **not the only face** — user-overridable via `--font-ui` (FR-121). `--font-mono` is RESERVED for code, file names, word counts, timestamps, and status metadata, and is **independent** — the UI font never overrides it. Rule: **mono = machine/data.** **Document fonts are content, not chrome:** a per-selection formatting mark on rich-text docs (FR-034), stored as a catalog id, resolved to a stack at render. All fonts come from the **view-free** catalog (`fonts/catalog.ts`, importable by the export worker). Editor font-size/line-height/page-width are user settings — read from tokens, not literals.
 **Restraint:** one accent only. No gradients, no decorative color.
 
 ### Diagramming — use the package, DO NOT fork (DR-004)
@@ -231,6 +231,7 @@ The wireframe wears a deliberate hand-drawn "sketch skin" that is a fidelity sig
 - Never build a LaTeX↔Typst **math** transpiler (DR-006). (Building the LaTeX *typesetting engine* IS in scope — DR-009.)
 - Never resolve or fetch LaTeX packages outside the `/papr-tex/` resolver + `tex-cache-repo`; never put `texCache` blobs in IndexedDB (OPFS only — the engine's own `EM_PRELOAD_CACHE` for the bundled core is the sole accepted exception, DR-011).
 - Never fetch Typst fonts (or any typeset asset) from a CDN at runtime — bundle/self-host them; typst.ts's default CDN font loading must be disabled (FR-050).
+- Never load ANY font from a CDN — all font files are self-hosted (via `@fontsource`), for UI (FR-121), document (FR-034), and typeset fonts alike; never Google Fonts or any CDN. The same-origin assertion in `tests/nfr.test.ts` enforces this. Non-core fonts lazy-load their self-hosted CSS on demand (NFR-01); only OFL/Apache/public-domain families are bundled, each recorded in `THIRD-PARTY-LICENSES.md`.
 - Never misrepresent the local-first promise: documents are always local; only LaTeX package resolution may touch network, and that moment must be visible.
 - Never use html2canvas/jspdf rasterization for text PDF export — use paged.js / native engine PDF.
 - Never pull React into the main bundle or use it outside the lazy Excalidraw panel.

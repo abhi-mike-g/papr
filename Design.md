@@ -91,8 +91,11 @@ Dark mode overrides the **same token names** via `[data-theme='dark']` on `<html
 | `--shadow-2` | `0 4px 14px rgb(0 0 0 / .5)` |
 
 ### Typography
-- **UI + content face:** **Comfortaa** (300–700). In production it remains the brand/interface face; it is *not* a wireframe-only choice. (If a future visual pass swaps the content face for readability, that's a tokened change — `--font-ui` / `--font-content`.)
-- **Monospace:** `--font-mono` (e.g. system mono) — **reserved** for code, file names, word counts, timestamps, status metadata. **Rule: mono = machine/data, Comfortaa = human/content.**
+- **UI face:** `--font-ui` — **default Comfortaa** (300–700; the brand/interface face), now **user-overridable** (FR-121) from the font catalog. The setting swaps only the token value; Comfortaa stays the default and the brand identity.
+- **Document default face:** `--font-doc-default` — the rich-text editor's default document font (Comfortaa by default). Distinct from `--font-ui` (chrome) and from the per-selection document-font **mark** (FR-034); independent of the per-document `--editor-fs`/`--editor-lh`/`--measure` settings.
+- **Monospace:** `--font-mono` (e.g. system mono) — **reserved** for code, file names, word counts, timestamps, status metadata, and **independent** of the UI/document fonts (the UI-font setting never overrides it). **Rule: mono = machine/data.**
+- **Font catalog (FR-034 / FR-121):** one **view-free** source of truth (`src/lib/fonts/catalog.ts`), grouped **System / Sans / Serif / Mono / Display**. Each entry = `{ id, name, category, stack, source: 'system' | 'bundled', weights, license }`; content and settings store the **id**, resolved to the `stack` at render (never a raw name). Bundled fonts are OFL/Apache/public-domain, self-hosted via `@fontsource` (each listed in `THIRD-PARTY-LICENSES.md`); system fonts are referenced (zero bytes, availability varies by OS).
+- **Font loading (NFR-01 + FR-130 offline):** a small **CORE** precaches — Comfortaa (UI default) + the document default + one serif/sans/mono fallback; everything else loads **lazily on first use** (dynamic import of the `@fontsource` CSS, `font-display: swap`). Workbox runtime-caches fetched font files for offline; an offline/uncached font falls back to its category stack — never a broken render or an error. The initial dashboard route pulls **no** non-core font files. **All font files self-hosted; never Google Fonts or any CDN** — the same-origin assertion in `tests/nfr.test.ts` is the gate.
 - **Scale tokens:** `--fs-100` (caption) … `--fs-600` (page title); `--lh-tight`, `--lh-normal`, `--lh-loose`. Editor font-size / line-height / page-width are user settings (FR-121) and must read from tokens, not literals.
 
 ### Shape, spacing, motion
@@ -144,6 +147,7 @@ Each component lists where it's used and the **states it must implement**. Compo
 - **CMP-16 +New chooser** (SCR-02) — overlay of project-type options (note/book/typst/latex/diagram, all active). States: option hover/selected.
 - **CMP-17 PDF viewer pane** (SCR-07) — page thumbnails + highlight strip. States: loading, page-active, empty.
 - **CMP-18 Floating window** (SCR-06) — the popped-out diagram; resizable both dims; dock/float controls (INT-06). States: docked, floating, resizing.
+- **CMP-19 Font picker** (CMP-05 ribbon, FR-034 / SCR-09 Appearance, FR-121) — dropdown over the font catalog (§2), **grouped by category**, each option **rendered in its own face**, **searchable**, keyboard-navigable (roving/arrow keys, NFR-04), reflects the current selection's / UI font, "Default" clears the mark (FR-034) or resets to Comfortaa (FR-121). Token-styled; one component for both uses. States: default/hover/focus-visible/active + open/closed, search-filtered, option-active (current font), empty (no match), loading (an option's face still fetching).
 
 ---
 
