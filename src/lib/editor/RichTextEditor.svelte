@@ -15,6 +15,8 @@
 	import { countWords, formatCursor } from './word-count';
 	import { extractOutline, type OutlineEntry } from './outline';
 	import { migrateContent } from './content-migrations';
+	import { collectFontIds } from '$lib/fonts/catalog';
+	import { loadFont } from '$lib/fonts/font-loader.svelte';
 	import DiagramDock from '$lib/diagram/DiagramDock.svelte';
 	import { closeDiagramDock } from '$lib/diagram/dock.svelte';
 	import { saveContent } from '$lib/persistence/document-repo';
@@ -156,6 +158,9 @@
 	});
 
 	onMount(() => {
+		// FR-034: load the faces this document already uses so it renders in them
+		// on reload (non-core fonts are lazy — catalog stack falls back meanwhile).
+		for (const id of collectFontIds(initialContent)) void loadFont(id);
 		const instance = new Editor({
 			element: host,
 			extensions: createEditorExtensions({ slashController: slash }),
@@ -354,7 +359,8 @@
 	:global(.papr-prose) {
 		outline: none;
 		color: var(--text);
-		font-family: var(--font-ui);
+		/* FR-034 document default face (distinct from the UI font). */
+		font-family: var(--font-doc-default);
 		/* User-configurable base (FR-121); headings scale in em off it. */
 		font-size: var(--editor-fs);
 		line-height: var(--editor-lh);

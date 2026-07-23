@@ -95,6 +95,7 @@ src/
 │   │       ├── code-block/  # CodeMirror 6 (lazy language packs)
 │   │       ├── diagram/     # excalidrawEmbed node (lazy)
 │   │       └── typst-block/ # inline Typst (lazy)
+│   ├── fonts/         # View-free font catalog (FR-034/121), lazy @fontsource loaders, CMP-19 picker
 │   ├── binder/        # Tree sidebar (drag-drop, context menu); file tree for typeset
 │   ├── diagram/       # Excalidraw wrapper (React-in-Svelte), dock⇄float, shape inspector
 │   ├── typeset/       # Typeset mode (OWN mode): engine.ts (CompilerEngine),

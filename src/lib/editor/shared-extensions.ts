@@ -14,6 +14,7 @@ import type { Extensions } from '@tiptap/core';
 import { PaprCodeBlock } from './extensions/code-block/code-block-node';
 import { PaprMathBlock } from './extensions/math-block/math-block-node';
 import { ExcalidrawEmbed } from './extensions/diagram/diagram-embed-node';
+import { PaprFontFamily } from './extensions/font-family';
 
 /** Marks, lists, and tables — the view-free built-ins shared by every context. */
 export function createBaseExtensions(): Extensions {
@@ -27,9 +28,11 @@ export function createBaseExtensions(): Extensions {
 			codeBlock: false,
 			link: { openOnClick: false, autolink: true, HTMLAttributes: { rel: 'noopener noreferrer' } }
 		}),
-		// Text colour needs TextStyle as its carrier mark.
+		// Text colour + document font family both ride the TextStyle mark.
 		TextStyle,
 		Color,
+		// FR-034: per-selection document font (catalog id → stack at render).
+		PaprFontFamily,
 		TextAlign.configure({ types: ['heading', 'paragraph'] }),
 		// Task (check) lists — StarterKit ships bullet/ordered but not these.
 		TaskList,

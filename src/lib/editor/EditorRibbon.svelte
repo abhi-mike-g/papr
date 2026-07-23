@@ -8,6 +8,8 @@
 	import type { Editor } from '@tiptap/core';
 	import UrlDialog from './UrlDialog.svelte';
 	import { INSERT_BLOCKS } from './insert-registry';
+	import FontPicker from '$lib/fonts/FontPicker.svelte';
+	import { loadFont } from '$lib/fonts/font-loader.svelte';
 
 	let {
 		editor,
@@ -85,6 +87,23 @@
 	}
 
 	const active = $derived(readActive(editor, tick));
+	// FR-034: the selection's document-font id (catalog id) or null (= default).
+	const currentFont = $derived(
+		editor && tick >= 0
+			? ((editor.getAttributes('textStyle').fontFamily as string | null) ?? null)
+			: null
+	);
+
+	function pickFont(id: string | null) {
+		if (!editor) return;
+		if (id) {
+			void loadFont(id); // fetch the face so the selection renders in it
+			editor.chain().focus().setDocumentFont(id).run();
+		} else {
+			editor.chain().focus().unsetDocumentFont().run();
+		}
+	}
+
 	const canUndo = $derived(!!editor && tick >= 0 && editor.can().undo());
 	const canRedo = $derived(!!editor && tick >= 0 && editor.can().redo());
 	const disabled = $derived(!editor);
@@ -299,6 +318,10 @@
 			glyph: 'A⊘',
 			onclick: () => run((c) => c.unsetColor())
 		})}
+		{@render sep()}
+
+		<!-- FR-034 document font (CMP-19) — reflects the selection, applies the mark. -->
+		<FontPicker value={currentFont} onSelect={pickFont} label="Document font" />
 		{@render sep()}
 
 		{@render btn({

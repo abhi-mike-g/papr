@@ -3,7 +3,10 @@
 	// (tokens change now) and persists; each change notifies the screen so the
 	// live preview appears (FR-120).
 	import SettingRow from './SettingRow.svelte';
+	import FontPicker from '$lib/fonts/FontPicker.svelte';
 	import { getTheme, setTheme, type Theme } from './theme.svelte';
+	import { getUiFont, setUiFont } from './ui-font.svelte';
+	import { UI_DEFAULT_FONT_ID } from '$lib/fonts/catalog';
 	import {
 		getTypography,
 		setTypography,
@@ -15,6 +18,12 @@
 
 	const theme = getTheme();
 	const typo = getTypography();
+	const uiFont = getUiFont();
+
+	async function pickUiFont(id: string | null) {
+		await setUiFont(id ?? UI_DEFAULT_FONT_ID);
+		onChanged();
+	}
 
 	const THEMES: { value: Theme; label: string }[] = [
 		{ value: 'light', label: 'Light' },
@@ -78,6 +87,22 @@
 				</button>
 			{/each}
 		</div>
+	{/snippet}
+</SettingRow>
+
+<SettingRow
+	id="ui-font"
+	label="UI font"
+	description="The interface font. Comfortaa by default (the brand face); code and metadata stay monospace."
+	flash={flashId === 'ui-font'}
+>
+	{#snippet control()}
+		<FontPicker
+			value={uiFont.id}
+			defaultLabel="Default (Comfortaa)"
+			label="UI font"
+			onSelect={(id) => void pickUiFont(id)}
+		/>
 	{/snippet}
 </SettingRow>
 

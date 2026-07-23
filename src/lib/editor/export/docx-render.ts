@@ -4,6 +4,7 @@
 // constructs; math travels as its LaTeX source, diagrams as a placeholder
 // (their scenes live in the ZIP backup, not in a word processor).
 import type { PmDocJson } from '$lib/shared/types';
+import { fontById } from '$lib/fonts/catalog';
 
 type Docx = typeof import('docx');
 type JsonNode = {
@@ -27,13 +28,17 @@ function inlineRuns(d: Docx, nodes: JsonNode[] | undefined): InlineChild[] {
 		}
 		if (typeof node.text !== 'string') continue;
 		const marks = new Map((node.marks ?? []).map((m) => [m.type, m]));
+		// FR-034: map the document font mark to Word's run font (the catalog
+		// NAME, which is what Word matches); inline code stays monospace.
+		const fontId = marks.get('textStyle')?.attrs?.fontFamily;
+		const docFont = typeof fontId === 'string' ? fontById(fontId)?.name : undefined;
 		const run = new d.TextRun({
 			text: node.text,
 			bold: marks.has('bold') || undefined,
 			italics: marks.has('italic') || undefined,
 			underline: marks.has('underline') ? {} : undefined,
 			strike: marks.has('strike') || undefined,
-			font: marks.has('code') ? MONO : undefined
+			font: marks.has('code') ? MONO : docFont
 		});
 		const link = marks.get('link');
 		const href = typeof link?.attrs?.href === 'string' ? link.attrs.href : null;

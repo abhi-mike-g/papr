@@ -115,3 +115,40 @@ describe('renderTextDoc', () => {
 		]);
 	});
 });
+
+describe('document font export (FR-034)', () => {
+	const fontDoc: PmDocJson = {
+		type: 'doc',
+		content: [
+			{
+				type: 'paragraph',
+				content: [
+					{ type: 'text', text: 'roman ' },
+					{
+						type: 'text',
+						text: 'sans',
+						marks: [{ type: 'textStyle', attrs: { fontFamily: 'roboto' } }]
+					}
+				]
+			}
+		]
+	};
+
+	it('HTML carries the resolved font stack inline (self-contained, no CDN)', () => {
+		const html = renderHtmlDoc(fontDoc, { title: 'f' });
+		// The resolved stack, not the raw id, and self-contained (no @import/CDN).
+		expect(html).toContain("font-family: 'Roboto Variable'");
+		expect(html).not.toContain('fonts.googleapis');
+		expect(html).not.toContain('http://');
+		expect(html).not.toMatch(/https:\/\//);
+	});
+
+	it('Markdown drops the font mark cleanly (no corruption)', () => {
+		const md = renderMarkdownDoc(fontDoc);
+		expect(md).toContain('roman sans');
+		expect(md).not.toContain('roboto');
+		expect(md).not.toContain('font-family');
+		// still a clean round-trip
+		expect(() => parseMarkdownDoc(md)).not.toThrow();
+	});
+});

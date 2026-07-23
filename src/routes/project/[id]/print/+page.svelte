@@ -29,10 +29,16 @@
 				document.title = `${title} — print`;
 
 				// Render machinery is heavy — this route lazy-loads all of it.
-				const [{ renderHtmlBody, DOC_CSS }, { collectEmbedIds }] = await Promise.all([
-					import('$lib/editor/export/render'),
-					import('$lib/persistence/export')
-				]);
+				const [{ renderHtmlBody, DOC_CSS }, { collectEmbedIds }, { collectFontIds }, { loadFont }] =
+					await Promise.all([
+						import('$lib/editor/export/render'),
+						import('$lib/persistence/export'),
+						import('$lib/fonts/catalog'),
+						import('$lib/fonts/font-loader.svelte')
+					]);
+				// FR-034: load the document's fonts and WAIT until they are ready
+				// before printing — otherwise the PDF silently falls back.
+				await Promise.all([...collectFontIds(doc.content)].map((id) => loadFont(id)));
 				const diagrams: Record<string, string> = {};
 				for (const embedId of collectEmbedIds(doc.content)) {
 					const blob = await getThumbnailBlobByOwner(embedId);
@@ -46,6 +52,8 @@
 					[{ 'papr-doc-css': `${DOC_CSS}\n main { margin: 0; max-width: none; }` }],
 					host
 				);
+				// Ensure every @font-face used has finished loading + laying out.
+				if (document.fonts?.ready) await document.fonts.ready;
 				phase = 'ready';
 				if (!page.url.searchParams.has('noprint')) window.print();
 			} catch {

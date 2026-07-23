@@ -60,6 +60,13 @@ export const SETTING_ENTRIES: SettingEntry[] = [
 		keywords: ['measure', 'column', 'line length']
 	},
 	{
+		id: 'ui-font',
+		section: 'appearance',
+		label: 'UI font',
+		description: 'The interface font (default Comfortaa).',
+		keywords: ['font', 'typeface', 'family', 'comfortaa', 'interface']
+	},
+	{
 		id: 'latex-driver',
 		section: 'typesetting',
 		label: 'LaTeX engine',

@@ -13,6 +13,30 @@ async function createBook(page: Page) {
 	await expect(page.getByTestId('doc-editor')).toBeVisible();
 }
 
+/** A document's persisted freeform position (metadata.corkboard) from IndexedDB.
+ *  The freeform drag saves on a debounce, so poll this before a reload rather
+ *  than racing the commit (FR-072). */
+function persistedCorkboardPos(page: Page, docId: string): Promise<unknown> {
+	return page.evaluate(
+		(id) =>
+			new Promise((resolve) => {
+				const req = indexedDB.open('papr');
+				req.onsuccess = () => {
+					try {
+						const store = req.result.transaction('documents', 'readonly').objectStore('documents');
+						const get = store.get(id);
+						get.onsuccess = () => resolve(get.result?.metadata?.corkboard ?? null);
+						get.onerror = () => resolve(null);
+					} catch {
+						resolve(null);
+					}
+				};
+				req.onerror = () => resolve(null);
+			}),
+		docId
+	);
+}
+
 function rowByTitle(page: Page, title: string) {
 	return page.locator('[data-testid="binder-row"]', {
 		has: page.locator(`[data-testid="binder-title"]:text-is("${title}")`)
@@ -127,7 +151,10 @@ test('FR-072: freeform drag persists per project; connectors follow; keyboard al
 	const after = (await slot.getAttribute('style'))!;
 	expect(after).not.toBe(before);
 
-	// Position persists across reload (FR-072 AC).
+	// Position persists across reload (FR-072 AC) — wait for the debounced save
+	// to commit before reloading, then confirm.
+	const docId = (await slot.getAttribute('data-doc-id'))!;
+	await expect.poll(() => persistedCorkboardPos(page, docId)).not.toBeNull();
 	await page.reload();
 	await expect(page.getByTestId('doc-editor')).toBeVisible();
 	await openCorkboard(page);

@@ -9,9 +9,24 @@
 // build; SvelteKit registers this file as the app's service worker.
 import { matchPrecache, precacheAndRoute } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
+import { CacheFirst } from 'workbox-strategies';
+import { ExpirationPlugin } from 'workbox-expiration';
 import { handlePaprTex, isPaprTexRequest } from '$lib/typeset/latex/papr-tex-handler';
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
+
+// Fonts (FR-034/FR-121, FR-130): self-hosted @fontsource woff2 lazy-load on
+// first use and are NOT precached (they'd bloat the shell) — runtime-cache them
+// CacheFirst so they stay available offline afterward. The URLs are content-
+// hashed (immutable); an uncached-offline font falls back to its category stack
+// via font-display:swap — never a broken render.
+registerRoute(
+	({ request }) => request.destination === 'font',
+	new CacheFirst({
+		cacheName: 'papr-fonts',
+		plugins: [new ExpirationPlugin({ maxEntries: 80, purgeOnQuotaError: true })]
+	})
+);
 // __WB_MANIFEST is injected by @vite-pwa/sveltekit at BUILD time. In `bun dev`
 // the plugin is inactive, so it is undefined — default to [] so this SW still
 // evaluates + registers cleanly in dev (no precache there, which is correct;

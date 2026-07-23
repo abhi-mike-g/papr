@@ -41,7 +41,11 @@ export default defineConfig(({ mode }) => ({
 						// SvelteKit already registers the service worker; don't double up.
 						injectRegister: false,
 						injectManifest: {
-							globPatterns: ['**/*.{js,css,html,svg,ico,png,woff,woff2}'],
+							// Fonts are deliberately EXCLUDED from precache (43 catalog
+							// families would bloat it by tens of MB) — the service worker
+							// runtime-caches them CacheFirst on first use instead (FR-034/
+							// FR-121/FR-130). Core-font CSS ships in app.css.
+							globPatterns: ['**/*.{js,css,html,svg,ico,png}'],
 							// Lazy, multi-MB engine payloads never enter the shell precache
 							// (NFR-01): busytex + typst wasm/fonts, the tex-store fixture,
 							// excalidraw assets.
