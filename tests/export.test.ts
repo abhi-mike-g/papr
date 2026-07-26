@@ -1,11 +1,13 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Download, type Page } from '@playwright/test';
+import JSZip from 'jszip';
 import { tinyPdf } from './helpers/tiny-pdf';
 
 // Phase 8 export flows: FR-100 Markdown download, FR-101/DR-007 paged-PDF
 // smoke (selectable text layer + %PDF magic via headless print-to-pdf),
 // FR-112 ZIP export → import → equivalent project (content + diagram embed
-// thumbnail + research source render). Run with
+// thumbnail + research source render), plus FR-102 ODT/RTF/EPUB downloads over
+// a book carrying every construct. Run with
 // `env -u LD_LIBRARY_PATH bun run test:e2e tests/export.test.ts`.
 
 test.beforeEach(async ({ page }) => {
@@ -152,4 +154,188 @@ test('FR-112: ZIP export → import restores an equivalent project (content + em
 	await rowByTitle(page, 'paper.pdf').click();
 	await expect(page.getByTestId('pdf-viewer')).toBeVisible();
 	await expect(page.getByTestId('pdf-page').locator('canvas')).toBeVisible();
+});
+
+// ——— FR-102: ODT · RTF · EPUB ———
+
+async function download(page: Page, format: string): Promise<Download> {
+	const event = page.waitForEvent('download');
+	await page.getByTestId('export-menu').click();
+	await page.getByTestId(`export-${format}`).click();
+	return event;
+}
+
+async function downloadBytes(page: Page, format: string) {
+	const file = await download(page, format);
+	return { name: file.suggestedFilename(), bytes: await readFile((await file.path())!) };
+}
+
+/** The ODT/EPUB package rule, read straight off the first local file header. */
+function expectMimetypeFirst(bytes: Buffer, mimetype: string) {
+	expect([...bytes.subarray(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04]); // PK\x03\x04
+	expect(bytes.readUInt16LE(8)).toBe(0); // STORE, not DEFLATE
+	expect(bytes.subarray(30, 38).toString('latin1')).toBe('mimetype');
+	expect(bytes.subarray(38, 38 + mimetype.length).toString('latin1')).toBe(mimetype);
+}
+
+/**
+ * A book chapter containing every construct FR-102 has to map: heading, table,
+ * code block, math block, diagram embed and a document font mark.
+ */
+async function writeRichChapter(page: Page) {
+	const editor = page.getByTestId('doc-editor');
+	// Every block insert starts from the end of the prose. Clicking the heading
+	// is the one deterministic way back into ProseMirror from a NodeView that
+	// owns focus (CodeMirror, MathLive) — the editor's centre may be a block.
+	const caretToEnd = async () => {
+		await editor.locator('h1').click();
+		await page.keyboard.press('ControlOrMeta+End');
+	};
+
+	await editor.click();
+	await page.keyboard.type('# The Deep');
+	await page.keyboard.press('Enter');
+	await page.keyboard.type('Body paragraph in a chosen face.');
+
+	// FR-034 document font over the prose written so far.
+	await page.keyboard.press('ControlOrMeta+a');
+	await page.getByTestId('font-picker').click();
+	await page.getByTestId('font-search').fill('roboto');
+	await page.getByTestId('font-option-roboto').click();
+	await expect(editor.locator('[data-font="roboto"]').first()).toBeVisible();
+	await caretToEnd();
+	await page.keyboard.press('Enter');
+
+	await page.getByTestId('ribbon-row-1').getByRole('button', { name: 'Table' }).click();
+	await expect(editor.locator('table')).toBeVisible();
+	await page.keyboard.type('Head');
+
+	// Out of the table, then the two atom blocks and the diagram.
+	await caretToEnd();
+	await page.keyboard.type('/code');
+	await expect(page.getByTestId('slash-menu')).toBeVisible();
+	await page.keyboard.press('Enter');
+	// CodeMirror lazy-loads and focuses the fresh block (NFR-01).
+	await expect(page.getByTestId('code-block').locator('.cm-content')).toBeVisible();
+	await page.keyboard.type('if x:\n    print(1)');
+	await expect(page.getByTestId('code-block').locator('.cm-content')).toContainText('print(1)');
+
+	await caretToEnd();
+	await page.getByTestId('ribbon-row-1').getByRole('button', { name: 'Math block' }).click();
+	// A fresh block opens straight into MathLive; type once it owns focus.
+	await expect(page.getByTestId('math-editing')).toBeVisible();
+	await expect(page.locator('math-field')).toBeFocused();
+	await page.keyboard.type('e=mc^2');
+	await caretToEnd(); // blur confirms and renders via KaTeX
+	await expect(page.getByTestId('math-rendered').locator('.katex')).toBeVisible();
+
+	await page.keyboard.type('/diagram');
+	await expect(page.getByTestId('slash-menu')).toBeVisible();
+	await page.keyboard.press('Enter');
+	await expect(page.getByTestId('diagram-embed')).toBeVisible();
+	await page.getByTestId('diagram-empty').click(); // open the draw-alongside dock
+	await expect(page.getByTestId('excalidraw-canvas')).toBeVisible();
+	await page.waitForFunction(() => {
+		const el = document.querySelector('[data-testid="excalidraw-host"]');
+		return !!(el as (Element & { __paprExcalidraw?: unknown }) | null)?.__paprExcalidraw;
+	});
+	await page.getByTestId('excalidraw-host').evaluate((el) => {
+		const hook = (
+			el as Element & {
+				__paprExcalidraw?: {
+					api: { updateScene(scene: unknown): void };
+					convertToExcalidrawElements(skeleton: unknown[]): unknown[];
+				};
+			}
+		).__paprExcalidraw!;
+		hook.api.updateScene({
+			elements: hook.convertToExcalidrawElements([
+				{ type: 'rectangle', x: 40, y: 40, width: 160, height: 90 }
+			])
+		});
+	});
+	await expect(page.getByTestId('diagram-thumbnail').locator('img')).toBeVisible();
+	await page.getByTestId('dock-close').click();
+}
+
+test('FR-102: ODT, RTF and EPUB download as valid packages over a full-featured book', async ({
+	page
+}) => {
+	test.setTimeout(150_000);
+	await createBook(page);
+	await writeRichChapter(page);
+
+	// A second binder document, so the EPUB has a real spine to get right.
+	await page.getByTestId('binder-add-root').click();
+	await expect(page.getByTestId('binder-row')).toHaveCount(2);
+	await page.getByTestId('doc-editor').click();
+	await page.keyboard.type('The second chapter.');
+	// Back to the rich chapter — ODT and RTF export the ACTIVE document.
+	await rowByTitle(page, 'Chapter 1').click();
+	await expect(page.getByTestId('doc-editor')).toContainText('The Deep');
+
+	// ——— ODT ———
+	const odt = await downloadBytes(page, 'odt');
+	expect(odt.name).toMatch(/\.odt$/);
+	expect(odt.bytes.byteLength).toBeGreaterThan(0);
+	expectMimetypeFirst(odt.bytes, 'application/vnd.oasis.opendocument.text');
+
+	const odtZip = await JSZip.loadAsync(odt.bytes);
+	const odtContent = await odtZip.file('content.xml')!.async('string');
+	expect(Object.keys(odtZip.files)).toEqual(
+		expect.arrayContaining(['META-INF/manifest.xml', 'content.xml', 'styles.xml'])
+	);
+	// The heading is an outline-level 1 <text:h>; its run carries the font mark.
+	expect(odtContent).toContain('<text:h text:style-name="Heading_20_1" text:outline-level="1">');
+	expect(odtContent).toContain('>The Deep<');
+	expect(odtContent).toContain('<table:table');
+	expect(odtContent).toContain('Preformatted_20_Text');
+	expect(odtContent).toContain('style:font-name="Roboto"');
+	expect(odtContent).toContain('Pictures/diagram-');
+	expect(Object.keys(odtZip.files).some((path) => path.startsWith('Pictures/'))).toBe(true);
+
+	// ——— RTF ———
+	const rtf = await downloadBytes(page, 'rtf');
+	expect(rtf.name).toMatch(/\.rtf$/);
+	expect(rtf.bytes.subarray(0, 6).toString('latin1')).toBe('{\\rtf1');
+	const rtfText = rtf.bytes.toString('utf8');
+	expect(rtfText).toContain('The Deep');
+	expect(rtfText).toContain('Roboto;}'); // the FR-034 font reached the font table
+	expect(rtfText).toContain('\\trowd'); // table
+	expect(rtfText).toContain('print(1)'); // code
+	expect(rtfText).toContain('[Diagram]'); // the stated RTF drop
+	expect(rtfText.trimEnd().endsWith('}')).toBe(true);
+
+	// ——— EPUB ———
+	const epub = await downloadBytes(page, 'epub');
+	expect(epub.name).toMatch(/\.epub$/);
+	expectMimetypeFirst(epub.bytes, 'application/epub+zip');
+
+	const epubZip = await JSZip.loadAsync(epub.bytes);
+	const paths = Object.keys(epubZip.files);
+	expect(paths).toEqual(
+		expect.arrayContaining(['META-INF/container.xml', 'OEBPS/content.opf', 'OEBPS/nav.xhtml'])
+	);
+	// One XHTML chapter per binder document (FR-102 AC).
+	const chapters = paths.filter((path) => /^OEBPS\/text\/ch\d+\.xhtml$/.test(path)).sort();
+	expect(chapters).toHaveLength(await page.getByTestId('binder-row').count());
+
+	const nav = await epubZip.file('OEBPS/nav.xhtml')!.async('string');
+	expect(nav).toContain('Chapter 1');
+	expect(nav).toContain('New chapter');
+
+	const opf = await epubZip.file('OEBPS/content.opf')!.async('string');
+	expect(opf).toContain('<dc:title>');
+	expect(opf).toContain('urn:uuid:');
+	expect(opf).toContain('dcterms:modified');
+	expect(opf).toContain('properties="mathml"');
+
+	const first = await epubZip.file(chapters[0]!)!.async('string');
+	expect(first).toContain('<math'); // math → MathML
+	expect(first).toContain('<img src="../images/'); // diagram → packaged SVG
+	expect(first).toContain("font-family: 'Roboto Variable'"); // FR-034 stack
+	expect(first).not.toContain('data:image/svg+xml');
+	expect(paths.some((path) => path.startsWith('OEBPS/images/'))).toBe(true);
+	// Font FILES are never embedded — only the family is referenced.
+	expect(paths.some((path) => /\.(woff2?|ttf|otf)$/.test(path))).toBe(false);
 });

@@ -12,7 +12,11 @@ import { collectDiagramOrphans } from './diagram-gc';
 import { listAssetsByProject } from './asset-repo';
 import { listDocumentsByProject } from './document-repo';
 import { listSnapshots } from './snapshot-repo';
+import { getSetting, SETTING_AUTHOR } from './settings-repo';
 import { collectEmbedIds } from '$lib/shared/pm-embeds';
+import { ODT_MIMETYPE } from '$lib/editor/export/odt-package';
+import { EPUB_MIMETYPE } from '$lib/editor/export/epub-package';
+import type { EpubChapterInput } from '$lib/editor/export/epub-render';
 
 // Re-exported so the print route and archive tests keep their import site.
 export { collectEmbedIds };
@@ -63,7 +67,7 @@ function runTask(task: ExportTask, transfer: Transferable[] = []): Promise<Expor
 
 // ——— single-document exports (FR-100/101) ———
 
-export type DocumentExportFormat = 'markdown' | 'html' | 'txt' | 'json' | 'docx';
+export type DocumentExportFormat = 'markdown' | 'html' | 'txt' | 'json' | 'docx' | 'odt' | 'rtf';
 
 const FORMAT_META: Record<DocumentExportFormat, { ext: string; mime: string }> = {
 	markdown: { ext: 'md', mime: 'text/markdown' },
@@ -73,7 +77,9 @@ const FORMAT_META: Record<DocumentExportFormat, { ext: string; mime: string }> =
 	docx: {
 		ext: 'docx',
 		mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-	}
+	},
+	odt: { ext: 'odt', mime: ODT_MIMETYPE },
+	rtf: { ext: 'rtf', mime: 'application/rtf' }
 };
 
 function filenameFor(title: string, ext: string): string {
@@ -96,9 +102,35 @@ async function gatherDiagramSvgs(content: PmDocJson): Promise<Record<string, str
 	return svgs;
 }
 
+/** The worker task for one document format — the only per-format branch. */
+async function documentTask(
+	format: Exclude<DocumentExportFormat, 'json'>,
+	title: string,
+	content: PmDocJson
+): Promise<ExportTask> {
+	switch (format) {
+		case 'html':
+			return { kind: 'html', title, content, diagrams: await gatherDiagramSvgs(content) };
+		case 'odt':
+			return {
+				kind: 'odt',
+				content,
+				options: {
+					title,
+					author: await getSetting(SETTING_AUTHOR, ''),
+					modified: new Date().toISOString(),
+					diagrams: await gatherDiagramSvgs(content)
+				}
+			};
+		default:
+			return { kind: format, title, content };
+	}
+}
+
 /**
- * Export one rich-text document (FR-100/101 minus PDF, which is the paged
- * print route). Returns how the file was delivered, or null on user cancel.
+ * Export one rich-text document (FR-100/101/102 minus PDF, which is the paged
+ * print route, and EPUB, which is project-wide). Returns how the file was
+ * delivered, or null on user cancel.
  */
 export async function exportDocument(
 	project: ProjectRecord,
@@ -114,16 +146,57 @@ export async function exportDocument(
 		// The raw stored ProseMirror JSON (FR-100 AC) — no transform to drift.
 		blob = new Blob([JSON.stringify(content, null, '\t')], { type: mime });
 	} else {
-		const task: ExportTask =
-			format === 'html'
-				? { kind: 'html', title, content, diagrams: await gatherDiagramSvgs(content) }
-				: { kind: format, title, content };
-		const result = await runTask(task);
+		const result = await runTask(await documentTask(format, title, content));
 		if (!result.ok) throw new Error(result.error);
 		blob = new Blob([result.buffer], { type: mime });
 	}
 	return saveFileToDisk(blob, filenameFor(title, ext), [
 		{ description: format.toUpperCase(), accept: { [mime]: [`.${ext}`] } }
+	]);
+}
+
+// ——— EPUB (FR-102) ———
+
+/**
+ * Export the project as an EPUB 3 (FR-102). A **book** ships its whole binder —
+ * one chapter per document, in tree order — because that is what a book IS; a
+ * **note** ships its single document through the same path. `research` sources
+ * are skipped: they are imported binaries, not prose.
+ */
+export async function exportEpub(project: ProjectRecord): Promise<'fsa' | 'download' | null> {
+	const documents = await listDocumentsByProject(project.id);
+	const chapters: EpubChapterInput[] = [];
+	for (const doc of documents) {
+		if (doc.type === 'research' || typeof doc.content !== 'object') continue;
+		chapters.push({
+			id: doc.id as string,
+			title: doc.title || project.name,
+			parentId: doc.parentId as string | null,
+			order: doc.order,
+			content: doc.content,
+			diagrams: await gatherDiagramSvgs(doc.content)
+		});
+	}
+	if (chapters.length === 0) throw new Error('nothing to export — this project has no documents');
+
+	const result = await runTask({
+		kind: 'epub',
+		meta: {
+			title: project.name,
+			author: await getSetting(SETTING_AUTHOR, ''),
+			// English-only at MVP (§11); a per-book language belongs to the
+			// export dialog, not to a hard-coded guess.
+			language: 'en',
+			identifier: `urn:uuid:${crypto.randomUUID()}`,
+			// EPUB 3 requires dcterms:modified to the second, with a literal Z.
+			modified: `${new Date().toISOString().slice(0, 19)}Z`
+		},
+		chapters
+	});
+	if (!result.ok) throw new Error(result.error);
+	const blob = new Blob([result.buffer], { type: EPUB_MIMETYPE });
+	return saveFileToDisk(blob, filenameFor(project.name, 'epub'), [
+		{ description: 'EPUB', accept: { [EPUB_MIMETYPE]: ['.epub'] } }
 	]);
 }
 

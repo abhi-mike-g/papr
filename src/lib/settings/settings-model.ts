@@ -4,7 +4,7 @@
 // mounting them.
 
 export type SettingSectionId =
-	'appearance' | 'typesetting' | 'keybindings' | 'storage' | 'local-first';
+	'appearance' | 'typesetting' | 'keybindings' | 'export' | 'storage' | 'local-first';
 
 export interface SettingSection {
 	id: SettingSectionId;
@@ -26,6 +26,7 @@ export const SETTING_SECTIONS: SettingSection[] = [
 	{ id: 'appearance', label: 'Appearance', glyph: '◐' },
 	{ id: 'typesetting', label: 'Typesetting', glyph: 'Σ' },
 	{ id: 'keybindings', label: 'Keybindings', glyph: '⌘' },
+	{ id: 'export', label: 'Export', glyph: '⇩' },
 	{ id: 'storage', label: 'Storage', glyph: '▤' },
 	{ id: 'local-first', label: 'Local-first', glyph: '⌂' }
 ];
@@ -93,6 +94,13 @@ export const SETTING_ENTRIES: SettingEntry[] = [
 		label: 'Keyboard shortcuts',
 		description: 'The app-wide bindings and which are configurable.',
 		keywords: ['keys', 'hotkey', 'binding', 'accelerator']
+	},
+	{
+		id: 'author',
+		section: 'export',
+		label: 'Author name',
+		description: 'Written as the author of EPUB and OpenDocument exports.',
+		keywords: ['epub', 'odt', 'creator', 'byline', 'metadata', 'name']
 	},
 	{
 		id: 'durability',

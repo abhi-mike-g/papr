@@ -21,7 +21,7 @@
 	} from './engine';
 	import { entryTemplate } from './templates';
 	import ExportMenu from '$lib/editor/export/ExportMenu.svelte';
-	import { runProjectBackup } from '$lib/editor/export/actions';
+	import { TYPESET_EXPORT_ITEMS, runProjectBackup } from '$lib/editor/export/actions';
 	import SegmentedControl from '$lib/shared/SegmentedControl.svelte';
 	import WorkspaceShell from '$lib/workspace/WorkspaceShell.svelte';
 	import { createDebouncedSaver } from '$lib/editor/debounced-saver';
@@ -354,10 +354,7 @@
 			</button>
 			<!-- PDF stays the one-click primary (native engine output); the menu
 			     adds the FR-112 backup. -->
-			<ExportMenu
-				items={[{ id: 'zip', label: 'Project backup (.zip)' }]}
-				onPick={() => runProjectBackup(project)}
-			/>
+			<ExportMenu items={TYPESET_EXPORT_ITEMS} onPick={() => runProjectBackup(project)} />
 		</div>
 	{/snippet}
 	{#snippet main()}

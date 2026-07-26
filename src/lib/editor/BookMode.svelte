@@ -7,7 +7,12 @@
 	import RichTextEditor from './RichTextEditor.svelte';
 	import BookToolbar from './BookToolbar.svelte';
 	import ExportMenu from './export/ExportMenu.svelte';
-	import { DOC_EXPORT_ITEMS, runDocExport, type DocExportFormat } from './export/actions';
+	import {
+		DOC_EXPORT_ITEMS,
+		PROJECT_WIDE_EXPORTS,
+		runDocExport,
+		type DocExportFormat
+	} from './export/actions';
 	import WorkspaceShell from '$lib/workspace/WorkspaceShell.svelte';
 	import BinderTree from '$lib/binder/BinderTree.svelte';
 	import DocInspector from '$lib/binder/DocInspector.svelte';
@@ -258,12 +263,16 @@
 		if (view !== 'history') await setView('history');
 	}
 
-	/** Export menu (FR-100/101/112): doc formats act on the active document. */
+	/**
+	 * Export menu (FR-100/101/102/112): document formats act on the active
+	 * document; ZIP and EPUB are project-wide and need no active document.
+	 */
 	async function exportActive(format: DocExportFormat) {
 		const doc = activeDoc;
-		if (!doc && format !== 'zip') return;
+		const projectWide = PROJECT_WIDE_EXPORTS.includes(format);
+		if (!doc && !projectWide) return;
 		if (view === 'editor') await editorRef?.flush();
-		const record = format === 'zip' ? doc : await getDocument(doc!.id);
+		const record = projectWide || !doc ? doc : await getDocument(doc.id);
 		await runDocExport(project, record ?? docs[0], format);
 	}
 </script>

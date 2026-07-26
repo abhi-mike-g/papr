@@ -8,7 +8,7 @@
 	import ExcalidrawCanvas from './ExcalidrawCanvas.svelte';
 	import { exportSceneAs } from './export-scene';
 	import ExportMenu from '$lib/editor/export/ExportMenu.svelte';
-	import { runProjectBackup } from '$lib/editor/export/actions';
+	import { DIAGRAM_EXPORT_ITEMS, runProjectBackup } from '$lib/editor/export/actions';
 	import WorkspaceShell from '$lib/workspace/WorkspaceShell.svelte';
 	import type { ProjectRecord } from '$lib/shared/types';
 
@@ -25,14 +25,7 @@
 
 <WorkspaceShell title={project.name} mode="diagram" persistId={project.id}>
 	{#snippet toolbarRight()}
-		<ExportMenu
-			items={[
-				{ id: 'svg', label: 'Scene as SVG (.svg)' },
-				{ id: 'png', label: 'Scene as PNG (.png)' },
-				{ id: 'zip', label: 'Project backup (.zip)' }
-			]}
-			onPick={pick}
-		/>
+		<ExportMenu items={DIAGRAM_EXPORT_ITEMS} onPick={pick} />
 	{/snippet}
 	{#snippet main()}
 		<div class="h-full min-h-0">

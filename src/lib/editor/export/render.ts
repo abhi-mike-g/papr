@@ -40,11 +40,38 @@ export interface HtmlRenderContext {
 	title: string;
 	/** embedId → SVG thumbnail markup, embedded as data URIs (self-contained). */
 	diagrams?: Record<string, string>;
+	/**
+	 * Override the math-block markup. Default: a `<figure>` around KaTeX MathML.
+	 * EPUB (FR-102) emits the bare `<math>` element instead.
+	 */
+	renderMath?: (latex: string) => string;
+	/**
+	 * Override the diagram-embed markup. Default: the SVG inlined as a data URI.
+	 * EPUB (FR-102) references a file packaged alongside the chapter.
+	 */
+	renderDiagram?: (embedId: string, svg: string | undefined) => string;
 }
 
 function svgDataUri(svg: string): string {
 	// btoa is Latin-1 only; round-trip through UTF-8 escapes first.
 	return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
+}
+
+/**
+ * LaTeX → MathML via KaTeX (no stylesheet dependency). Shared by the HTML
+ * export and EPUB 3, which renders MathML natively (FR-102).
+ */
+export function mathToMathML(latex: string): string {
+	return katex.renderToString(latex, { displayMode: true, output: 'mathml', throwOnError: false });
+}
+
+/** The bare `<math>…</math>` element from KaTeX's wrapper, for XHTML output. */
+export function bareMathML(latex: string): string {
+	const markup = mathToMathML(latex);
+	const start = markup.indexOf('<math');
+	const end = markup.lastIndexOf('</math>');
+	// A KaTeX parse error yields an error span, not MathML — keep it either way.
+	return start === -1 || end === -1 ? markup : markup.slice(start, end + '</math>'.length);
 }
 
 /**
@@ -60,16 +87,13 @@ export function renderHtmlBody(content: PmDocJson, context: HtmlRenderContext): 
 			nodeMapping: {
 				mathBlock: ({ node }) => {
 					const latex = String((node as unknown as JSONContent).attrs?.latex ?? '');
-					const math = katex.renderToString(latex, {
-						displayMode: true,
-						output: 'mathml',
-						throwOnError: false
-					});
-					return `<figure class="math">${math}</figure>`;
+					if (context.renderMath) return context.renderMath(latex);
+					return `<figure class="math">${mathToMathML(latex)}</figure>`;
 				},
 				excalidrawEmbed: ({ node }) => {
 					const embedId = String((node as unknown as JSONContent).attrs?.embedId ?? '');
 					const svg = context.diagrams?.[embedId];
+					if (context.renderDiagram) return context.renderDiagram(embedId, svg);
 					if (!svg) return `<figure class="diagram diagram-missing">[Diagram]</figure>`;
 					return `<figure class="diagram"><img src="${svgDataUri(svg)}" alt="Diagram"></figure>`;
 				}

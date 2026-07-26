@@ -5,6 +5,10 @@ import { plain } from './snapshot.svelte';
 export const SETTING_THEME = 'theme';
 // Vim mode for code editing surfaces (FR-061; full settings UI is Phase 9).
 export const SETTING_VIM = 'vim';
+// Author name written as EPUB `dc:creator` / ODT `dc:creator` (FR-102).
+// App-level, not per-project: one writer, one byline, until an export dialog
+// earns its keep. Blank omits the element entirely.
+export const SETTING_AUTHOR = 'author';
 
 export async function getSetting<T>(key: string, fallback: T): Promise<T> {
 	const record = await db.settings.get(key);

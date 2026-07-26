@@ -7,6 +7,7 @@
 	import AppearanceSettings from './AppearanceSettings.svelte';
 	import TypesettingSettings from './TypesettingSettings.svelte';
 	import KeybindingsSettings from './KeybindingsSettings.svelte';
+	import ExportSettings from './ExportSettings.svelte';
 	import StorageSettings from './StorageSettings.svelte';
 	import LocalFirstSettings from './LocalFirstSettings.svelte';
 	import SettingsPreview from './SettingsPreview.svelte';
@@ -105,6 +106,8 @@
 				<TypesettingSettings {flashId} onChanged={() => {}} />
 			{:else if active === 'keybindings'}
 				<KeybindingsSettings {flashId} onChanged={() => {}} />
+			{:else if active === 'export'}
+				<ExportSettings {flashId} onChanged={() => {}} />
 			{:else if active === 'storage'}
 				<StorageSettings {flashId} />
 			{:else}
