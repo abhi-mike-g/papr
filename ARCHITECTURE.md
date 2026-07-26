@@ -134,6 +134,22 @@ Each record: the decision, why, what was rejected. Revisit before diverging.
 **Decision.** Rich-text PDF via **paged.js** + browser print (selectable text). Typst PDF native. MD/HTML via TipTap v3 renderers.
 **Why.** PDF quality *is* the product for a writing tool. `html2canvas`/`jspdf` produce image-based, non-selectable PDFs — last resort only, for diagram-only pages.
 
+**Format → technique.** Every rich-text format is produced DOM-less in `export-worker` (except PDF, which is the print route). No format may add a heavy dependency beyond the ones listed here.
+
+| Format | Technique | Dependency | FR |
+|---|---|---|---|
+| Markdown | TipTap `MarkdownManager.serialize` | — | FR-100 |
+| HTML | TipTap static renderer + styled shell | — | FR-100 |
+| JSON | the stored ProseMirror JSON, verbatim | — | FR-100 |
+| TXT | block-line projection (shared with snapshot diff) | — | FR-100 |
+| PDF (rich text) | paged.js + browser print (own route/tab) | `pagedjs` | FR-101 |
+| PDF (typeset) | the active engine's native PDF | engine | FR-053 |
+| DOCX | direct PM-tree → `docx` constructs | `docx` | FR-101 |
+| ZIP (backup) | record + blob archive | `jszip` | FR-101/112 |
+| **ODT** | **PM-tree → ODF XML parts, zipped** | **`jszip`** | **FR-102** |
+| **RTF** | **PM-tree → hand-rolled RTF markup (no library)** | **—** | **FR-102** |
+| **EPUB 3** | **the HTML renderer → XHTML chapters + OPF/nav, zipped** | **`jszip`** | **FR-102** |
+
 ### DR-008 — Collaboration deferred but not foreclosed  *(decided — Path A, defer)*
 **Decision.** **Path A: the MVP document model stays plain ProseMirror JSON.** The Phase 0 Yjs spike (see `docs/spikes/phase0-REPORT.md`) verified the ergonomics (sync, scoped undo, y-indexeddb persistence, `getJSON()` intact) and — decisively — that later adoption is cheap: an editor-side extension swap plus a mechanical one-time storage migration (`prosemirrorJSONToYDoc`, run through the repository layer). Adopting now would overturn the §5 data contract and add ~85 KB gz to the core editor path for zero single-user benefit. If pursued post-MVP: Yjs + `y-prosemirror` + `y-indexeddb`, server = Hocuspocus (runs on Bun).
 **Guardrails (keep Path B cheap).** All content reads/writes stay behind `document-repo`; no features are built against ProseMirror history internals beyond standard undo/redo commands; document identity holds: one `documents` row = one future `Y.Doc` boundary.
@@ -227,7 +243,10 @@ Rule of thumb: structured + frequently-mutated → Dexie; large + binary → OPF
 ```
 src/lib/
   editor/        TipTap v3 config, toolbar, ribbon, selection bubble, outline,
-                 zen mode, custom nodes (math-block, code-block, diagram), export/
+                 zen mode, custom nodes (math-block, code-block, diagram)
+  editor/export/ view-free renderers, one module per format family: render.ts
+                 (MD/HTML/TXT), docx-render, odt-*, rtf-render, epub-* (FR-102),
+                 zip.ts (shared packager) — all importable by export-worker
   binder/        Tree sidebar (drag-drop, context menu); file tree for typeset mode
   diagram/       Excalidraw wrapper (React-in-Svelte bridge), dock⇄float, shape inspector
   typeset/       Typeset mode (SCR-05): engine-agnostic editor/preview/errors.
@@ -339,6 +358,12 @@ Each FR: a testable statement + acceptance criteria (AC). Screens/modules are in
 ### K — Export
 - **FR-100 Text formats.** Export Markdown / HTML / JSON / TXT via TipTap v3 renderers (DOM-less in `export-worker`). *AC:* Markdown round-trips through `parseMarkdown`; JSON equals stored ProseMirror JSON.
 - **FR-101 Rich formats.** PDF (rich-text via paged.js; typst native), DOCX, and ZIP project backup to disk via FSA. *AC:* rich-text PDF has selectable text (DR-007); ZIP re-imports to an equivalent project.
+- **FR-102 Interchange formats — ODT, RTF, EPUB.** *(post-MVP; extends FR-100/101, same pipeline.)* Three further rich-text formats, all produced in `export-worker` from the same ProseMirror tree, all landed via the FR-101 FSA-with-download-fallback path. Offered in note + book projects only; diagram and typeset projects keep their existing format sets (their content is not a ProseMirror document). No new runtime dependency — `jszip` only.
+  - **ODT** (`application/vnd.oasis.opendocument.text`) — an ODF 1.3 package: `mimetype`, `META-INF/manifest.xml`, `content.xml`, `styles.xml`, `meta.xml`, plus `Pictures/` for embedded diagrams. Maps headings, paragraphs, marks (bold/italic/underline/strike/link/color/font), bullet + ordered + task lists, tables, blockquote, horizontal rule, images.
+  - **RTF** (`application/rtf`) — hand-rolled RTF 1.x from the tree: a font table (incl. FR-034 document fonts), a color table, headings as sized/bold paragraphs, marks, lists as indented prefixed paragraphs, and tables.
+  - **EPUB 3** (`application/epub+zip`) — `mimetype`, `META-INF/container.xml`, `OEBPS/content.opf` (metadata + manifest + spine), `OEBPS/nav.xhtml`, one XHTML file per chapter, and `OEBPS/images/` for diagrams. Chapter bodies come from the existing DOM-less HTML renderer, emitted as valid **XHTML**. **Book** projects export the whole binder — one XHTML file per document in tree order, spine and TOC following the binder hierarchy (`research` sources excluded — they are binary assets, not prose). **Note** projects export a single chapter. Metadata: `dc:title` (project/document name), `dc:creator` (the app-level **`author` setting**, Settings → Export; omitted when unset), `dc:language` (`en`, matching the English-only MVP), a generated `urn:uuid:` `dc:identifier`, and a `dcterms:modified` timestamp.
+  - **Custom nodes.** Math → EPUB: MathML via the existing KaTeX MathML path (declared `properties="mathml"` on the manifest item); ODT + RTF: the LaTeX source as readable text (an ODF formula object is an embedded sub-document — out of proportion to the value, and unverifiable by a structural test). Code blocks → monospace, whitespace-preserving paragraphs in all three. Diagram embeds → EPUB: the scene SVG written into the package and referenced by `<img>`; ODT: the SVG in `Pictures/` with a manifest entry, placed in a `draw:frame`; RTF: a `[Diagram]` placeholder. Fonts (FR-034) → ODT text styles / RTF font table / EPUB inline `font-family`; **font files are never embedded** (licensing + weight) — only the family name/stack is referenced.
+  - *AC:* ODT and EPUB are valid ZIPs whose **first entry is `mimetype`, stored uncompressed**; every emitted XML/XHTML part is well-formed; a multi-chapter book's OPF spine order equals binder tree order and `nav.xhtml` lists every chapter; RTF escapes `\`, `{`, `}` and emits non-ASCII as `\uNNNN?`; each custom node produces its per-format output above; all three appear in the export menu for note + book and in neither diagram nor typeset; nothing heavy is added to the main bundle (NFR-01) and nothing runs on the main thread (NFR-02).
 
 ### L — Persistence & Durability (functional surface)
 - **FR-110 Repository-only storage.** All reads/writes go through `persistence/` repositories. *AC:* no `Dexie`/OPFS/FSA call exists outside `persistence/` (lint/grep check).
@@ -377,6 +402,7 @@ Svelte 5 runes; `{#snippet}` over `<slot>`; TypeScript strict, no `any`, branded
 ## 12. Test Strategy (tied to acceptance criteria)
 
 - **Unit (Vitest):** repository logic, status-cycle/tree operations, ProseMirror serialization, Markdown round-trips. Persistence tests use `fake-indexeddb`.
+- **Container formats (FR-102):** assert **structure, not rendering** — ZIP entry order and storage method, required parts present, XML/XHTML well-formedness (parsed, not regex-matched), spine/TOC order against binder order, and escaping. Rendering fidelity is a reader's job; a structural failure is ours.
 - **Component (`@testing-library/svelte`):** the component states enumerated in `Design.md` (default/hover/active/disabled/loading/empty/error).
 - **E2E (Playwright):** each user-visible FR as a flow — e.g. FR-001 create→route, FR-024 reorder→reload, FR-074 cross-lens consistency, FR-082 revert, FR-101 export round-trip.
 - **Rule:** an FR is not Done until its acceptance criteria are covered by at least one automated test.
@@ -399,7 +425,7 @@ Capability → FRs → primary Screen(s) → owning Module(s).
 | Corkboard | FR-070–074 | SCR-10 | `corkboard/`, `binder/` |
 | Snapshots | FR-080–082 | SCR-08 | `snapshots/`, `persistence/` |
 | Research | FR-090–092 | SCR-07 | `research/`, `persistence/` |
-| Export | FR-100–101 | (all editors) | `editor/export`, `persistence/export`, `workers/export-worker` |
+| Export | FR-100–102 | (all editors) | `editor/export`, `persistence/export`, `workers/export-worker` |
 | Persistence/durability | FR-110–113 | status bar (all) | `persistence/` |
 | Settings & theming | FR-120–122 | SCR-09 | `settings/`, `shared/`, `fonts/` |
 | PWA/offline | FR-130 | — | app shell, `vite-plugin-pwa` |
@@ -419,12 +445,16 @@ Capability → FRs → primary Screen(s) → owning Module(s).
 **Phase 8 — Research & export:** FR-090–092; FR-100/101/112.
 **Phase 9 — Settings, PWA, polish:** FR-120/122; FR-130; FR-113; NFR pass (a11y, perf, lazy-load audit, NFR-07 network audit).
 
+*Post-MVP, one cluster per line:*
+**Interchange export:** FR-102 (ODT, RTF, EPUB) — extends the Phase 8 pipeline; no new dependency.
+
 ---
 
 ## 15. Scope & Roadmap
 
 **In scope (MVP):** everything in §9 FRs and §10 NFRs — including **both Typst and LaTeX** typesetting engines, user-selectable, with the hybrid LaTeX package strategy (DR-009, DR-011).
 **Out of scope (MVP):** accounts/auth, real-time collaboration, cloud sync, comments/mentions, notifications, org workspaces (DR-008).
+**Shipped post-MVP:** FR-102 interchange export (ODT, RTF, EPUB) — same worker pipeline, no new dependency (DR-007 table).
 **Licensing:** papr is **AGPL-3.0-or-later** — single license, no dual licensing, no CLA (inbound = outbound). The engine dependency `texlyre-busytex` (AGPL-3.0-or-later) is used as-is (DR-011).
 **Watch-items:** LaTeX engine integration risk (if it threatens launch, fall back to a disabled chip per DR-009 — a generic schedule escape hatch only); first-use LaTeX download size + operating the papr-published package store (DR-011, NFR-07); typst.ts cadence vs upstream (DR-005); large-document performance (NFR-06); codemirror-lang-typst 0.4.0 incremental-reparse wasm panic — papr wraps it with a full-reparse guard (`typst-resilient.ts`); drop the wrapper only when an upstream fix ships and is verified against rapid-edit sequences; full tex store build + publication deferred to release prep — dev and e2e use the local fixture (`make-tex-store-fixture.ts`), the builder (`build-tex-core.ts`) is implemented and unit-tested, and the default endpoint flips to the published store at release (FR-057).
 **Resolved debt:** PM-keyboard deletion of an `excalidrawEmbed` orphaned its `diagrams` record (a NodeView cannot distinguish delete from unmount). Fixed in Phase 9 by `persistence/diagram-gc.ts` — a global sweep run on project open and before export: a diagram whose `ownerRef` is neither a project id nor an embed id present in ANY document, and older than a 5-min grace (`updatedAt`), is collected (undo-safe). Global (not per-project) because embed ids are unique and diagrams carry no `projectId`, so "unreferenced anywhere" is the only safe orphan test.

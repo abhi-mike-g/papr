@@ -148,6 +148,7 @@ Each component lists where it's used and the **states it must implement**. Compo
 - **CMP-17 PDF viewer pane** (SCR-07) — page thumbnails + highlight strip. States: loading, page-active, empty.
 - **CMP-18 Floating window** (SCR-06) — the popped-out diagram; resizable both dims; dock/float controls (INT-06). States: docked, floating, resizing.
 - **CMP-19 Font picker** (CMP-05 ribbon, FR-034 / SCR-09 Appearance, FR-121) — dropdown over the font catalog (§2), **grouped by category**, each option **rendered in its own face**, **searchable**, keyboard-navigable (roving/arrow keys, NFR-04), reflects the current selection's / UI font, "Default" clears the mark (FR-034) or resets to Comfortaa (FR-121). Token-styled; one component for both uses. States: default/hover/focus-visible/active + open/closed, search-filtered, option-active (current font), empty (no match), loading (an option's face still fetching).
+- **CMP-20 Export menu** (CMP-05 toolbar) — a single dropdown of formats for the current mode; exports run one at a time. Per mode: **note + book** → Markdown · HTML · PDF · Word (.docx) · **OpenDocument (.odt)** · **Rich Text (.rtf)** · **EPUB (.epub)** · JSON · Plain text · Project backup (.zip); **diagram** → Scene SVG · Scene PNG · backup; **typeset** → the engine's PDF · backup. In a book, EPUB exports the **whole binder**; every other document format exports the **active document**. States: closed/open, item hover/focus-visible, busy (trigger reads "Exporting…", disabled). (FR-100, FR-101, FR-102) — *the richer export dialog (per-export title/author/scope options) is a later design change; the menu stays a flat list until then.*
 
 ---
 
@@ -273,11 +274,12 @@ Template per screen: **Intent · Entry · Layout · Components · States · Inte
 - **Entry:** ⚙ from anywhere.
 - **Layout:** `side` nav · `main` form spine · global search · live preview appearing **only on change**.
 - **Components:** CMP-02 (nav), form controls, search, live-preview sample.
+- **Sections:** Appearance · Typesetting · Keybindings · Storage · Local-first · **Export** (author name — the `dc:creator` written into EPUB exports; blank omits it; FR-102).
 - **States:** section-selected, search-results, preview-visible (only after a change), dirty/saved.
 - **Interactions:** search across all sections; change theme/accent/font-size/line-height/width → live sample updates.
 - **Data:** read/write `settings`.
-- **Satisfies:** FR-120, FR-121, FR-122.
-- **Acceptance:** search finds settings across sections; preview appears only after a change and reflects it; theme/typography persist across reload; vim toggle persists.
+- **Satisfies:** FR-120, FR-121, FR-122, FR-102 (author).
+- **Acceptance:** search finds settings across sections; preview appears only after a change and reflects it; theme/typography persist across reload; vim toggle persists; the author name persists and reaches EPUB metadata.
 - **A11y:** form controls labeled + grouped; search labeled; preview changes announced politely.
 
 ### SCR-10 — Corkboard
@@ -323,6 +325,7 @@ Applies to every screen/component:
 | **5.1** | **Dual typesetting engines finalized** | DR-009 decided: ship **both Typst and LaTeX** in v1, user-selectable. SCR-05 generalized to a two-engine typeset mode with first-use download / fetching-package / offline-missing states; LaTeX chip now active (CMP-13); +New chooser enables LaTeX (CMP-16, SCR-02). Aligns with new DR-005/DR-011 and FR-054–058 |
 | **5.2** | **Phase 0 findings applied (spec v5, 2026-07-05)** | LaTeX engine finalized: `texlyre-busytex` (BusyTeX family, TeX Live 2026; SwiftLaTeX is dead). SCR-05 first-use download cites ~123 MB uncompressed and makes the progress UX mandatory; LaTeX debounce ~800–1000 ms from spike timings (Typst stays ~300 ms); default LaTeX template ships `lmodern` + `[T1]{fontenc}`. Typst fonts self-hosted (FR-050). DR-008 decided (Path A — defer). papr licensed AGPL-3.0-or-later. Aligned with `ARCHITECTURE.md` v5 |
 | **5.3** | **Provisional dark palette recorded (§2, 2026-07-10)** | Documented the `[data-theme='dark']` token values actually implemented in `src/app.css` during Phase 1, explicitly marked provisional — the visual-design pass (§10) still owns the production dark palette. No behaviour change; records what shipped so the spec and code don't drift |
+| **5.4** | **Interchange export formats (2026-07-27)** | FR-102 adds ODT, RTF and EPUB to the export menu for note + book. Documented the menu as CMP-20 (it existed in code but had no component spec) with its per-mode format lists; added an **Export** section to SCR-09 holding the author name used as EPUB `dc:creator`. The richer export dialog is deliberately deferred — the menu stays a flat list |
 
 ---
 
