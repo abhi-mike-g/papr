@@ -213,6 +213,7 @@ Rules:
 - `parentId` builds the binder tree; `null` = root. `order` sorts siblings.
 - `status` ∈ `todo | drafting | needs-edit | complete` (the cycle in FR-025).
 - **Labels are a project-level model** (SCR-10/CMP-08 render label *color*). `projects.metadata.labels` is an **ordered** list of `{ id, name, color }`, where `color` names one of a fixed palette of **existing** tokens — the four status colors, `--marker`, `--accent` — never a new hex (see `Design.md` §2 "Label palette"). `documents.label` stores the label **id** (or `null`). Migration: on first load of a project, any `documents.label` string that matches no label id becomes a new label with the default color (`--marker`), preserving user data. The inspector's label field is a picker over the project's labels with an inline "new label" affordance; label management beyond the picker is out of MVP scope.
+- **Page setup is a project-level model** (FR-035). `projects.metadata.pageSetup` = `{ size: 'a4'|'letter'|'legal', orientation: 'portrait'|'landscape', margin: { top, right, bottom, left } }` (margins in **mm**). Absent → the A4-portrait/20 mm default. It lives on the **project**, not in `settings`, because page size is a property of the *artifact* — one book is Letter, another A4 — and because `metadata` already travels with a `.zip` backup (FR-112) and a project duplicate (FR-004) for free, exactly like `labels` above. **One resolver serves both consumers** (the Print Layout view and the PDF export route), so preview and export cannot diverge.
 - `documents.metadata` (optional, non-indexed) holds small per-document view state — currently the corkboard freeform position `{ corkboard: { x, y } }` (FR-072, SCR-10).
 - `documents.engine` is set on `typeset-file` records (`typst` or `latex`); ignored otherwise.
 - `diagrams.ownerRef` = a standalone diagram project id **or** an `excalidrawEmbed` node id inside a document.
@@ -247,6 +248,8 @@ src/lib/
   editor/export/ view-free renderers, one module per format family: render.ts
                  (MD/HTML/TXT), docx-render, odt-*, rtf-render, epub-* (FR-102),
                  zip.ts (shared packager) — all importable by export-worker
+  editor/print/  page-setup model + the ONE paged.js pipeline (FR-035, DR-007),
+                 shared by the Print Layout view and the /print export route
   binder/        Tree sidebar (drag-drop, context menu); file tree for typeset mode
   diagram/       Excalidraw wrapper (React-in-Svelte bridge), dock⇄float, shape inspector
   typeset/       Typeset mode (SCR-05): engine-agnostic editor/preview/errors.
@@ -314,6 +317,13 @@ Each FR: a testable statement + acceptance criteria (AC). Screens/modules are in
 - **FR-032 Insert blocks.** Insert math, code, and diagram blocks via toolbar and slash menu. *AC:* each inserts the correct custom node; round-trips through save/reload.
 - **FR-033 Live status bar.** Word count and cursor position update live (mono type).
 - **FR-034 Document font family.** Rich-text documents support **per-selection** font family — a formatting mark on the existing `TextStyle` extension (present since Phase 2), like Word/Docs. The mark stores a font **catalog id** (`fonts/catalog.ts`), resolved to a CSS stack at render time (never a raw font name in content). Note + book modes only; typeset modes are engine-controlled (DR-005). Schema evolution via the TipTap Migrations API (DR-002); a picker (CMP-19) in the ribbon applies/clears it, grouped by category and previewed in-face. Non-core fonts load on demand, self-hosted (never a CDN). *AC:* applying a font to a selection survives save/reload and renders in that face; a pre-mark document round-trips byte-unchanged through the migration load; the mark is never offered in typeset modes; export carries the resolved stack (HTML/DOCX) and drops it cleanly (Markdown/TXT).
+- **FR-035 Print Layout view.** *(post-MVP.)* Rich-text documents (note + book) can be viewed as **discrete paginated pages** — real page breaks, visualized margins, page numbers — instead of one continuous scroll, so the writer can see what PDF/DOCX/ODT export will look like. It runs the **same paged.js pipeline as the PDF export route** (DR-007), from one shared module, so preview and export agree by construction rather than by coincidence. A **layout toggle** (CMP-21, INT-10) switches continuous ⇄ print layout; the choice persists per project. Both views read the project's **page setup** (§5) — size, orientation, margins — as does the PDF export path.
+  - **Read-only by decision.** Print Layout is a *preview*: paged.js chunks the DOM into page boxes, which fights ProseMirror's own DOM management, so editable pagination is out of scope. Continuous view remains the one editing surface. The view must make this obvious without feeling broken: no formatting ribbon (it would be a lie), text still selectable/copyable, and an always-visible way back to editing.
+  - **Scope.** Note + book only — the same rule as FR-034: typeset modes already have a real paginated preview (SCR-05) and diagram has no document. In a book it previews the **active document**, matching the ODT/RTF/DOCX export scope (FR-101/102); whole-binder pagination is future work, not built.
+  - **Ordering invariant.** Fonts referenced by the document (FR-034) are loaded and `document.fonts.ready` is awaited **before** pagination begins — paginating on fallback metrics yields wrong break positions that still look plausible, so the ordering is asserted, not eyeballed. This invariant is shared with the export route.
+  - **Performance (NFR-06).** Pagination is synchronous work proportional to document length, so it is guarded, never left to hang silently: past a warn threshold the loading state says so; past a higher confirm threshold the view does not auto-paginate and asks first, showing the document's size.
+  - **Out of scope:** manual page-break insertion, headers/footers, editable pagination, whole-book pagination.
+  - *AC:* toggling to Print Layout renders discrete pages with page numbers and the configured margins; the content is not editable there; toggling back restores editing with content unchanged; changing page size changes both the previewed page count/geometry and the exported PDF's page geometry, because both resolve from one page-setup function; paged.js loads only on entering Print Layout (or the print route) — never on the dashboard and never in continuous view (NFR-01); pagination begins only after `document.fonts.ready`; zen (INT-03) and Print Layout are mutually exclusive; the toggle is absent in typeset and diagram modes.
 
 ### E — Diagram (SCR-06)
 - **FR-040 Standalone canvas.** A `diagram` project is a full Excalidraw canvas, plain until acted upon.
@@ -418,7 +428,7 @@ Capability → FRs → primary Screen(s) → owning Module(s).
 | Dashboard & projects | FR-001–005 | SCR-01, SCR-02 | `dashboard/`, `persistence/` |
 | Plain note | FR-010–014 | SCR-03 | `editor/` |
 | Book workspace | FR-020–025 | SCR-04 | `binder/`, `editor/`, `shared/` |
-| Editor core | FR-030–034 | SCR-03, SCR-04 | `editor/`, `fonts/` |
+| Editor core | FR-030–035 | SCR-03, SCR-04 | `editor/`, `editor/print`, `fonts/` |
 | Diagram | FR-040–045 | SCR-06 | `diagram/`, `editor/extensions/diagram`, `persistence/` |
 | Typesetting (Typst & LaTeX) | FR-050–058 | SCR-05 | `typeset/`, `workers/{typst,latex}-worker`, `service-worker.ts` (+ `typeset/latex/papr-tex-handler`), `persistence/tex-cache-repo` |
 | Math & code | FR-060–061 | SCR-03, SCR-04 | `editor/extensions/{math,code}-block` |
@@ -447,6 +457,7 @@ Capability → FRs → primary Screen(s) → owning Module(s).
 
 *Post-MVP, one cluster per line:*
 **Interchange export:** FR-102 (ODT, RTF, EPUB) — extends the Phase 8 pipeline; no new dependency.
+**Print Layout:** FR-035 (paginated read-only view + project page setup) — refactors the print route onto a shared pipeline; no new dependency.
 
 ---
 
@@ -454,7 +465,7 @@ Capability → FRs → primary Screen(s) → owning Module(s).
 
 **In scope (MVP):** everything in §9 FRs and §10 NFRs — including **both Typst and LaTeX** typesetting engines, user-selectable, with the hybrid LaTeX package strategy (DR-009, DR-011).
 **Out of scope (MVP):** accounts/auth, real-time collaboration, cloud sync, comments/mentions, notifications, org workspaces (DR-008).
-**Shipped post-MVP:** FR-102 interchange export (ODT, RTF, EPUB) — same worker pipeline, no new dependency (DR-007 table).
+**Shipped post-MVP:** FR-102 interchange export (ODT, RTF, EPUB) — same worker pipeline, no new dependency (DR-007 table). FR-035 Print Layout — the PDF pipeline made visible in-app, one shared page-setup resolver so preview and export cannot drift.
 **Licensing:** papr is **AGPL-3.0-or-later** — single license, no dual licensing, no CLA (inbound = outbound). The engine dependency `texlyre-busytex` (AGPL-3.0-or-later) is used as-is (DR-011).
 **Watch-items:** LaTeX engine integration risk (if it threatens launch, fall back to a disabled chip per DR-009 — a generic schedule escape hatch only); first-use LaTeX download size + operating the papr-published package store (DR-011, NFR-07); typst.ts cadence vs upstream (DR-005); large-document performance (NFR-06); codemirror-lang-typst 0.4.0 incremental-reparse wasm panic — papr wraps it with a full-reparse guard (`typst-resilient.ts`); drop the wrapper only when an upstream fix ships and is verified against rapid-edit sequences; full tex store build + publication deferred to release prep — dev and e2e use the local fixture (`make-tex-store-fixture.ts`), the builder (`build-tex-core.ts`) is implemented and unit-tested, and the default endpoint flips to the published store at release (FR-057).
 **Resolved debt:** PM-keyboard deletion of an `excalidrawEmbed` orphaned its `diagrams` record (a NodeView cannot distinguish delete from unmount). Fixed in Phase 9 by `persistence/diagram-gc.ts` — a global sweep run on project open and before export: a diagram whose `ownerRef` is neither a project id nor an embed id present in ANY document, and older than a 5-min grace (`updatedAt`), is collected (undo-safe). Global (not per-project) because embed ids are unique and diagrams carry no `projectId`, so "unreferenced anywhere" is the only safe orphan test.

@@ -149,6 +149,8 @@ Each component lists where it's used and the **states it must implement**. Compo
 - **CMP-18 Floating window** (SCR-06) — the popped-out diagram; resizable both dims; dock/float controls (INT-06). States: docked, floating, resizing.
 - **CMP-19 Font picker** (CMP-05 ribbon, FR-034 / SCR-09 Appearance, FR-121) — dropdown over the font catalog (§2), **grouped by category**, each option **rendered in its own face**, **searchable**, keyboard-navigable (roving/arrow keys, NFR-04), reflects the current selection's / UI font, "Default" clears the mark (FR-034) or resets to Comfortaa (FR-121). Token-styled; one component for both uses. States: default/hover/focus-visible/active + open/closed, search-filtered, option-active (current font), empty (no match), loading (an option's face still fetching).
 - **CMP-20 Export menu** (CMP-05 toolbar) — a single dropdown of formats for the current mode; exports run one at a time. Per mode: **note + book** → Markdown · HTML · PDF · Word (.docx) · **OpenDocument (.odt)** · **Rich Text (.rtf)** · **EPUB (.epub)** · JSON · Plain text · Project backup (.zip); **diagram** → Scene SVG · Scene PNG · backup; **typeset** → the engine's PDF · backup. In a book, EPUB exports the **whole binder**; every other document format exports the **active document**. States: closed/open, item hover/focus-visible, busy (trigger reads "Exporting…", disabled). (FR-100, FR-101, FR-102) — *the richer export dialog (per-export title/author/scope options) is a later design change; the menu stays a flat list until then.*
+- **CMP-21 Layout toggle + page setup** (CMP-05 toolbar, note + book only; FR-035) — a **CMP-13 segmented control** with two segments, `▤ Continuous` / `▥ Print layout`, plus a **`⚙ Page setup`** popover beside it. The toggle persists per project. **Page setup** is a *per-project* control — size (A4 · Letter · Legal), orientation (portrait · landscape) and the four margins in mm — deliberately **not** in Settings (SCR-09), because SCR-09 owns app-wide preferences and page size belongs to the artifact: one book is Letter, another A4. The same values drive the Print Layout view and the PDF export, so what you see is what you get. Popover: labelled fields, Esc closes, focus returns to its trigger (NFR-04). States: toggle default/hover/focus-visible/active per segment · popover closed/open · page-setup fields default/focus/invalid (out-of-range margin clamps rather than erroring).
+- **CMP-22 Page canvas** (SCR-03/SCR-04 `main`, FR-035) — the Print Layout surface: page rectangles on `--fill`, each `--surface` with `--shadow-2` and a hairline `--border`, stacked with a gap; a dashed `--border` margin guide inside each page; a mono page number (`--font-mono`, `--text-soft`) under each page; a caption strip above the stack reading **"Read-only preview"** with an inline **Edit** button back to continuous. Text stays selectable (it is a document, not a picture) but there is no caret and no ribbon — the absence of formatting controls is the affordance, and the Edit button is the way out, so it never reads as broken. States: **loading** ("Paginating…", plus "this may take a moment" for long documents) · **confirm** (very long document: size shown + "Paginate anyway") · **ready** · **error**. Never the wireframe sketch skin: symmetric `--radius`, soft shadow, real page geometry.
 
 ---
 
@@ -165,6 +167,7 @@ Specified as **trigger → result**. Screens reference these instead of redefini
 - **INT-07 Tool-select → defaults → draw.** Pick a tool → shape inspector shows next-shape *defaults*; set them → click canvas → shape drawn with those defaults, auto-selected for refinement. Esc → plain canvas. Mirrors Excalidraw exactly. (FR-041)
 - **INT-08 Filter.** Toggle folder/tag chips or type in search → project grid (or list) narrows; AND across folder+tags+search; clearing restores. (FR-002)
 - **INT-09 Cross-screen jump.** Selecting a binder document opens it in the editor; selecting a snapshot row jumps to history; clicking a dashboard project opens its mode. One model, many views — never disconnected mockups (`ARCHITECTURE.md` data model). (FR-003/022/081)
+- **INT-10 Layout switch.** Pick `▥ Print layout` on CMP-21 → the ribbon is replaced by the read-only caption strip and `main` re-renders as CMP-22 page canvas (loading → ready); pick `▤ Continuous` (or press **Esc**, mirroring INT-03) → the editor returns with the caret, scroll position and content untouched. The choice persists per project, so reopening the document keeps the last view. **Mutually exclusive with zen (INT-03):** entering Print Layout exits zen, and zen is only reachable from continuous view — the ribbon that hosts its toggle does not exist in Print Layout. Absent in typeset and diagram modes (same scoping as CMP-19). (FR-035)
 
 ---
 
@@ -200,24 +203,24 @@ Template per screen: **Intent · Entry · Layout · Components · States · Inte
 - **Intent:** serve both "all tools visible" and "nothing but my words."
 - **Entry:** open a `note` project.
 - **Layout:** ribbon `toolbar` (two rows) · `side` outline · centered page in `main`. No binder.
-- **Components:** CMP-05 (ribbon), CMP-02 (outline), CMP-03, CMP-12 (selection bubble), CMP-06.
-- **States:** editing, zen (INT-03), empty doc (placeholder, not gray bars).
-- **Interactions:** INT-03 (zen), INT-09 (outline click → scroll), selection bubble on select.
-- **Data:** read/write the single `documents` record (`content` PM-JSON), debounced save (FR-031).
-- **Satisfies:** FR-010, FR-011, FR-012, FR-013, FR-014, FR-030, FR-031, FR-033.
-- **Acceptance:** ribbon controls reflect+apply; outline tracks headings live; bubble applies marks; zen toggles and Esc-exits; word count live.
+- **Components:** CMP-05 (ribbon), CMP-02 (outline), CMP-03, CMP-12 (selection bubble), CMP-06, CMP-21 (layout toggle + page setup), CMP-22 (page canvas, in Print Layout).
+- **States:** editing, zen (INT-03), **print layout** (read-only pages; loading / confirm-long / ready / error), empty doc (placeholder, not gray bars).
+- **Interactions:** INT-03 (zen), INT-10 (layout switch), INT-09 (outline click → scroll), selection bubble on select.
+- **Data:** read/write the single `documents` record (`content` PM-JSON), debounced save (FR-031); read/write `projects.metadata.pageSetup` (FR-035).
+- **Satisfies:** FR-010, FR-011, FR-012, FR-013, FR-014, FR-030, FR-031, FR-033, FR-035.
+- **Acceptance:** ribbon controls reflect+apply; outline tracks headings live; bubble applies marks; zen toggles and Esc-exits; word count live; Print Layout renders discrete numbered pages at the configured size and cannot be typed into, and returning to continuous restores editing with content unchanged.
 - **A11y:** ribbon buttons labeled + toggle-state exposed; zen reachable and reversible by keyboard; bubble operable without mouse.
 
 ### SCR-04 — Book workspace
 - **Intent:** dial in exactly the scaffolding a task needs (outline / draft / revise).
 - **Entry:** open a `book` project.
 - **Layout:** `side` binder (tree) · `main` editor · `inspector` (synopsis/label/status/snapshots). Each side pane independently collapsible.
-- **Components:** CMP-02+CMP-10 (binder tree), CMP-03, CMP-04, CMP-09 (status chip), CMP-15 (snapshots list), CMP-05, CMP-06.
-- **States:** binder-open/collapsed, inspector-open/collapsed, both-collapsed (≈zen), active-doc selected.
-- **Interactions:** INT-02 (collapse), INT-01 (inspect active doc), INT-04 (status cycle), INT-09 (switch doc), binder drag-drop (FR-024).
-- **Data:** read/write `documents` (tree, content, synopsis, label, status); `snapshots` list.
-- **Satisfies:** FR-020–025, FR-030–033, plus block FRs via the editor.
-- **Acceptance:** panes collapse independently and persist; switching docs flushes save and updates title/word-count/status; status cycles + reflects in corkboard; drag-drop reorders/nests and persists.
+- **Components:** CMP-02+CMP-10 (binder tree), CMP-03, CMP-04, CMP-09 (status chip), CMP-15 (snapshots list), CMP-05, CMP-06, CMP-21 (layout toggle + page setup), CMP-22 (page canvas, in Print Layout).
+- **States:** binder-open/collapsed, inspector-open/collapsed, both-collapsed (≈zen), active-doc selected, **print layout** (read-only pages for the ACTIVE document — matching the ODT/RTF/DOCX export scope; whole-binder pagination is future work).
+- **Interactions:** INT-02 (collapse), INT-01 (inspect active doc), INT-04 (status cycle), INT-09 (switch doc), INT-10 (layout switch), binder drag-drop (FR-024).
+- **Data:** read/write `documents` (tree, content, synopsis, label, status); `snapshots` list; `projects.metadata.pageSetup` (FR-035).
+- **Satisfies:** FR-020–025, FR-030–033, FR-035, plus block FRs via the editor.
+- **Acceptance:** panes collapse independently and persist; switching docs flushes save and updates title/word-count/status; status cycles + reflects in corkboard; drag-drop reorders/nests and persists; Print Layout paginates the active document only, and the layout choice persists per project.
 - **A11y:** tree has roving tabindex + arrow-key nav; drag-drop has a keyboard alternative; collapse controls labeled.
 
 ### SCR-05 — Typeset project (Typst & LaTeX)
@@ -274,7 +277,7 @@ Template per screen: **Intent · Entry · Layout · Components · States · Inte
 - **Entry:** ⚙ from anywhere.
 - **Layout:** `side` nav · `main` form spine · global search · live preview appearing **only on change**.
 - **Components:** CMP-02 (nav), form controls, search, live-preview sample.
-- **Sections:** Appearance · Typesetting · Keybindings · Storage · Local-first · **Export** (author name — the `dc:creator` written into EPUB exports; blank omits it; FR-102).
+- **Sections:** Appearance · Typesetting · Keybindings · Storage · Local-first · **Export** (author name — the `dc:creator` written into EPUB exports; blank omits it; FR-102). **Page setup is deliberately NOT here** — it is per-project (CMP-21, FR-035); SCR-09 owns app-wide preferences only, and a project-scoped value in this screen would misrepresent what it changes.
 - **States:** section-selected, search-results, preview-visible (only after a change), dirty/saved.
 - **Interactions:** search across all sections; change theme/accent/font-size/line-height/width → live sample updates.
 - **Data:** read/write `settings`.
@@ -326,6 +329,7 @@ Applies to every screen/component:
 | **5.2** | **Phase 0 findings applied (spec v5, 2026-07-05)** | LaTeX engine finalized: `texlyre-busytex` (BusyTeX family, TeX Live 2026; SwiftLaTeX is dead). SCR-05 first-use download cites ~123 MB uncompressed and makes the progress UX mandatory; LaTeX debounce ~800–1000 ms from spike timings (Typst stays ~300 ms); default LaTeX template ships `lmodern` + `[T1]{fontenc}`. Typst fonts self-hosted (FR-050). DR-008 decided (Path A — defer). papr licensed AGPL-3.0-or-later. Aligned with `ARCHITECTURE.md` v5 |
 | **5.3** | **Provisional dark palette recorded (§2, 2026-07-10)** | Documented the `[data-theme='dark']` token values actually implemented in `src/app.css` during Phase 1, explicitly marked provisional — the visual-design pass (§10) still owns the production dark palette. No behaviour change; records what shipped so the spec and code don't drift |
 | **5.4** | **Interchange export formats (2026-07-27)** | FR-102 adds ODT, RTF and EPUB to the export menu for note + book. Documented the menu as CMP-20 (it existed in code but had no component spec) with its per-mode format lists; added an **Export** section to SCR-09 holding the author name used as EPUB `dc:creator`. The richer export dialog is deliberately deferred — the menu stays a flat list |
+| **5.5** | **Print Layout view (2026-07-31)** | FR-035 adds a read-only paginated view of a rich-text document driven by the same paged.js pipeline as PDF export. New CMP-21 (layout toggle + per-project page setup) and CMP-22 (page canvas, incl. its loading / long-document / read-only states), INT-10 (layout switch, mutually exclusive with zen), added to SCR-03 and SCR-04. Page setup stays out of SCR-09 on purpose — it belongs to the artifact, not the app |
 
 ---
 
