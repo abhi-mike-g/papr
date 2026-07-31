@@ -65,6 +65,11 @@
 		zen = !zen;
 	}
 
+	/** Leave zen if in it (FR-035: zen and Print Layout are mutually exclusive). */
+	export function exitZen(): void {
+		zen = false;
+	}
+
 	/** Scroll the nth heading (outline `index`) into view and place the cursor there (FR-012). */
 	export function scrollToHeading(index: number): void {
 		if (!editor) return;

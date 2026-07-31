@@ -13,6 +13,15 @@
 		runDocExport,
 		type DocExportFormat
 	} from './export/actions';
+	import LayoutToggle from './print/LayoutToggle.svelte';
+	import PrintLayout from './print/PrintLayout.svelte';
+	import { loadLayoutView, saveLayoutView, type LayoutView } from './print/layout-view';
+	import {
+		DEFAULT_PAGE_SETUP,
+		readPageSetup,
+		savePageSetup,
+		type PageSetup
+	} from './print/page-setup';
 	import WorkspaceShell from '$lib/workspace/WorkspaceShell.svelte';
 	import BinderTree from '$lib/binder/BinderTree.svelte';
 	import DocInspector from '$lib/binder/DocInspector.svelte';
@@ -62,6 +71,10 @@
 	});
 	let editorRef = $state<RichTextEditor | null>(null);
 	let view = $state<BookView>('editor');
+	// FR-035: the layout dimension is orthogonal to `view` — it only applies
+	// while the editor is the main pane, and persists per project.
+	let layout = $state<LayoutView>('continuous');
+	let pageSetup = $state<PageSetup>(DEFAULT_PAGE_SETUP);
 	/** Bumped to remount the editor when content changes underneath it (revert). */
 	let editorEpoch = $state(0);
 	let labels = $state<ProjectLabel[]>([]);
@@ -122,6 +135,8 @@
 			await reload();
 			const first = buildTree(docs)[0];
 			if (first) await open(first.id);
+			pageSetup = readPageSetup(project);
+			layout = await loadLayoutView(project.id);
 			phase = 'ready';
 		} catch {
 			phase = 'error';
@@ -161,6 +176,23 @@
 			}
 		}
 		view = next;
+	}
+
+	/**
+	 * Layout switch (FR-035, INT-10). Entering Print Layout flushes the editor so
+	 * the pages show what the writer actually wrote. Book mode has no zen (SCR-03
+	 * only), so there is nothing to exit here.
+	 */
+	async function setLayout(next: LayoutView) {
+		if (next === layout) return;
+		if (next === 'print' && view === 'editor') await editorRef?.flush();
+		layout = next;
+		await saveLayoutView(project.id, next);
+	}
+
+	async function setPageSetup(next: PageSetup) {
+		pageSetup = next;
+		await savePageSetup(project, next);
 	}
 
 	async function patchDoc(
@@ -286,6 +318,14 @@
 	inspectorSize={activeRecord?.type === 'research' ? 30 : 19}
 >
 	{#snippet toolbarRight()}
+		{#if view === 'editor'}
+			<LayoutToggle
+				view={layout}
+				setup={pageSetup}
+				onSetView={(next) => void setLayout(next)}
+				onSetupChange={(next) => void setPageSetup(next)}
+			/>
+		{/if}
 		<ExportMenu items={DOC_EXPORT_ITEMS} onPick={(id) => exportActive(id as DocExportFormat)} />
 		<BookToolbar
 			{view}
@@ -332,14 +372,30 @@
 				/>
 			{/key}
 		{:else if phase === 'ready' && activeDoc}
-			{#key `${activeDoc.id}:${editorEpoch}`}
-				<RichTextEditor
-					bind:this={editorRef}
-					docId={activeDoc.id}
-					initialContent={pmContent(activeDoc)}
-					onStats={(next) => (stats = next)}
-				/>
-			{/key}
+			<!-- The editor stays MOUNTED behind the preview (FR-035, INT-10) so
+			     returning to continuous keeps the caret, scroll and undo history. -->
+			<div class="surface">
+				<div class="continuous" class:hide={layout === 'print'}>
+					{#key `${activeDoc.id}:${editorEpoch}`}
+						<RichTextEditor
+							bind:this={editorRef}
+							docId={activeDoc.id}
+							initialContent={pmContent(activeDoc)}
+							onStats={(next) => (stats = next)}
+						/>
+					{/key}
+				</div>
+				{#if layout === 'print'}
+					<!-- The ACTIVE document only, matching the ODT/RTF/DOCX export
+					     scope (FR-101/102); whole-binder pagination is future work. -->
+					<PrintLayout
+						docId={activeDoc.id}
+						title={activeDoc.title || project.name}
+						setup={pageSetup}
+						onEdit={() => void setLayout('continuous')}
+					/>
+				{/if}
+			</div>
 		{:else if phase === 'error'}
 			<div
 				class="flex h-full items-center justify-center p-6 text-center"
@@ -403,3 +459,14 @@
 		onClose={() => history.cancelRevert()}
 	/>
 {/if}
+
+<style>
+	.surface,
+	.continuous {
+		height: 100%;
+		min-height: 0;
+	}
+	.continuous.hide {
+		display: none;
+	}
+</style>
