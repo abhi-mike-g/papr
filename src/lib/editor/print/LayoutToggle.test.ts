@@ -38,6 +38,17 @@ describe('layout toggle (CMP-21)', () => {
 		await fireEvent.click(screen.getByTestId('segment-print'));
 		expect(onSetView).toHaveBeenCalledWith('print');
 	});
+
+	// DR-012: both segments are editing surfaces now. A segment that still
+	// advertised "read-only" or "preview" would be describing the old feature.
+	it('describes both segments as places you write, not previews', () => {
+		mount('continuous');
+		for (const id of ['segment-continuous', 'segment-print']) {
+			const title = screen.getByTestId(id).getAttribute('title') ?? '';
+			expect(title.toLowerCase(), id).not.toContain('read-only');
+			expect(title.toLowerCase(), id).toContain('write');
+		}
+	});
 });
 
 describe('page setup popover (CMP-21)', () => {
@@ -77,6 +88,17 @@ describe('page setup popover (CMP-21)', () => {
 			...DEFAULT_PAGE_SETUP,
 			orientation: 'landscape'
 		});
+	});
+
+	// DR-012 requires the approximate-breaks trade-off to be surfaced, not just
+	// recorded in the spec. The popover is where the geometry is chosen, so it is
+	// where the caveat has to appear.
+	it('says in-editor page breaks are approximate, and names every consumer', async () => {
+		mount();
+		await fireEvent.click(screen.getByTestId('page-setup'));
+		const hint = screen.getByTestId('page-setup-panel').textContent ?? '';
+		expect(hint).toContain('approximate');
+		expect(hint).toContain('PDF export');
 	});
 
 	it('clamps an out-of-range margin instead of reporting an invalid page', async () => {

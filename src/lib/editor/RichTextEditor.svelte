@@ -9,12 +9,16 @@
 	import SelectionBubble from './SelectionBubble.svelte';
 	import UrlDialog from './UrlDialog.svelte';
 	import SlashMenu from './SlashMenu.svelte';
+	import PageBreakLayer from './print/PageBreakLayer.svelte';
 	import { createEditorExtensions } from './editor-extensions';
 	import { createDebouncedSaver } from './debounced-saver';
 	import { createSlashController } from './slash-controller.svelte';
 	import { countWords, formatCursor } from './word-count';
 	import { extractOutline, type OutlineEntry } from './outline';
 	import { migrateContent } from './content-migrations';
+	import { mmToPx, pageBreakOffsets, usablePageHeightPx } from './print/page-breaks';
+	import { DEFAULT_PAGE_SETUP, pageDimensions, type PageSetup } from './print/page-setup';
+	import type { LayoutView } from './print/layout-view';
 	import { collectFontIds } from '$lib/fonts/catalog';
 	import { loadFont } from '$lib/fonts/font-loader.svelte';
 	import DiagramDock from '$lib/diagram/DiagramDock.svelte';
@@ -27,7 +31,9 @@
 		initialContent = null,
 		onStats,
 		onOutline,
-		features = {}
+		features = {},
+		layout = 'continuous',
+		pageSetup = DEFAULT_PAGE_SETUP
 	}: {
 		docId: DocumentId;
 		initialContent?: PmDocJson | null;
@@ -36,9 +42,20 @@
 		onOutline?: (entries: OutlineEntry[]) => void;
 		/** SCR-03 extras: the selection bubble (FR-013) and zen mode (FR-014). */
 		features?: { bubble?: boolean; zen?: boolean };
+		/**
+		 * FR-035 / DR-012: which layout this same editor wears. `print` restyles
+		 * the surface into a real-size page column and adds the measured break
+		 * overlay — it does NOT swap in another component, so the caret, undo
+		 * history and NodeViews survive the switch untouched.
+		 */
+		layout?: LayoutView;
+		/** Page geometry for the column and the break interval (FR-035). */
+		pageSetup?: PageSetup;
 	} = $props();
 
-	let host: HTMLDivElement;
+	// `$state` because the break measurement effect depends on it — `bind:this`
+	// on a plain `let` would not re-run the effect when the element arrives.
+	let host = $state<HTMLDivElement | null>(null);
 	let editor = $state<Editor | null>(null);
 	let selectionTick = $state(0);
 
@@ -53,6 +70,69 @@
 
 	// Slash menu (FR-032): the suggestion plugin drives this controller.
 	const slash = createSlashController();
+
+	// ——— Print Layout: page column + measured breaks (FR-035, DR-012) ———
+
+	const paged = $derived(layout === 'print');
+	const sheet = $derived(pageDimensions(pageSetup));
+	/**
+	 * The column in real units. `mm` rather than converted px because CSS
+	 * resolves absolute units at exactly 96dpi, so the sheet measures what it
+	 * says it measures — the same geometry `@page` gives the export.
+	 */
+	const columnStyle = $derived(
+		paged
+			? `width:${sheet.width}mm;min-height:${sheet.height}mm;` +
+					`padding:${pageSetup.margin.top}mm ${pageSetup.margin.right}mm` +
+					` ${pageSetup.margin.bottom}mm ${pageSetup.margin.left}mm;`
+			: undefined
+	);
+
+	/** Break rules, positioned from the top of the column's border box. */
+	let breaks = $state<{ top: number; page: number }[]>([]);
+
+	/** Long enough to not measure on every keystroke, short enough to feel live. */
+	const BREAK_DEBOUNCE_MS = 120;
+
+	function measureBreaks(column: HTMLElement, setup: PageSetup) {
+		const offsets = pageBreakOffsets(column.offsetHeight, usablePageHeightPx(setup));
+		const top = mmToPx(setup.margin.top);
+		// A break at k pages is where page k+1 begins — that is the page the mark
+		// names, since the rule sits above it.
+		breaks = offsets.map((offset, index) => ({ top: top + offset, page: index + 2 }));
+	}
+
+	$effect(() => {
+		// Tracked reads: the layout, the geometry that sets the interval, and the
+		// measured element. `breaks` is written here and by the observer callback,
+		// and is deliberately never read — reading it would self-retrigger
+		// (CLAUDE.md).
+		const on = paged;
+		const setup = pageSetup;
+		const column = host;
+		if (!on || !column) {
+			breaks = [];
+			return;
+		}
+		// One observer covers every trigger the spec lists: a content edit, a
+		// typography change and a viewport resize all reach us as a height change
+		// on this element. A page-setup change re-runs the whole effect instead,
+		// because it moves the interval rather than the content.
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const observer = new ResizeObserver(() => {
+			clearTimeout(timer);
+			timer = setTimeout(() => measureBreaks(column, setup), BREAK_DEBOUNCE_MS);
+		});
+		observer.observe(column);
+		// Measure now so entering Print Layout does not show a bare column for a
+		// frame; the effect runs after the DOM update, so the column is already
+		// at page width here.
+		measureBreaks(column, setup);
+		return () => {
+			clearTimeout(timer);
+			observer.disconnect();
+		};
+	});
 
 	const saver = createDebouncedSaver<PmDocJson>((content) => saveContent(docId, content));
 
@@ -167,7 +247,8 @@
 		// on reload (non-core fonts are lazy — catalog stack falls back meanwhile).
 		for (const id of collectFontIds(initialContent)) void loadFont(id);
 		const instance = new Editor({
-			element: host,
+			// `bind:this` has resolved by the time onMount runs.
+			element: host!,
 			extensions: createEditorExtensions({ slashController: slash }),
 			// On-load migrations keep pre-Phase-4 code blocks intact (FR-061).
 			content: (migrateContent(initialContent) as Content | null) ?? undefined,
@@ -255,9 +336,10 @@
 		<div
 			class="editor-scroll min-h-0 min-w-0 grow overflow-auto"
 			class:zen
+			class:paged
 			data-testid="editor-scroll"
+			data-layout={layout}
 			onscroll={() => updateBubble()}
-			style="background: var(--bg);"
 		>
 			{#if zen}
 				<button
@@ -271,7 +353,18 @@
 					⤢
 				</button>
 			{/if}
-			<div class="editor-page">
+			<!-- The honest caption (DR-012): these breaks are measured, not
+			     paged.js-exact, and the UI must never imply otherwise. Hidden in
+			     zen along with the marks — both are furniture, not text. -->
+			{#if paged && !zen}
+				<p class="approx" data-testid="page-breaks-note">
+					Approximate page breaks — use Preview export for the exact pagination
+				</p>
+			{/if}
+			<div class="editor-page" class:page-column={paged} style={columnStyle}>
+				{#if paged && !zen}
+					<PageBreakLayer marks={breaks} />
+				{/if}
 				<div bind:this={host}></div>
 			</div>
 		</div>
@@ -348,7 +441,22 @@
 		opacity: 1;
 	}
 
+	.editor-scroll {
+		background: var(--bg);
+	}
+	/* CMP-22: the page sits on `--fill`, so the sheet reads as a sheet. */
+	.editor-scroll.paged {
+		background: var(--fill);
+	}
+	.approx {
+		margin: 0.9rem auto 0;
+		color: var(--text-soft);
+		font-size: var(--fs-100);
+		text-align: center;
+	}
+
 	.editor-page {
+		position: relative;
 		max-width: var(--measure);
 		margin: 1.5rem auto;
 		padding: 3rem clamp(1.25rem, 5vw, 3.5rem);
@@ -357,6 +465,16 @@
 		border-radius: var(--radius-lg);
 		box-shadow: var(--shadow-1);
 		min-height: calc(100% - 3rem);
+	}
+	/* Print Layout (FR-035, DR-012): the SAME surface wearing real page
+	   geometry. Width, padding and min-height arrive inline from `pageSetup`;
+	   what belongs here is what must stop applying — the reading measure above
+	   all, which would otherwise clamp a 210mm A4 column to 46rem. */
+	.editor-page.page-column {
+		max-width: 100%;
+		margin: 0.75rem auto 2.5rem;
+		border-radius: var(--radius);
+		box-shadow: var(--shadow-2);
 	}
 
 	/* ProseMirror renders content into `.papr-prose`; style its output with

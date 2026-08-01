@@ -1,8 +1,9 @@
 <script lang="ts">
 	// Page setup popover (CMP-21, FR-035): size · orientation · margins, stored
 	// per project. Deliberately NOT in Settings — SCR-09 owns app-wide
-	// preferences, and page size belongs to the artifact. The same values drive
-	// the Print Layout view and the PDF export, so this is a WYSIWYG control.
+	// preferences, and page size belongs to the artifact. The same values size
+	// the editable page column, the export preview and the PDF export, so this is
+	// a WYSIWYG control.
 	import {
 		clampMargin,
 		MARGIN_EDGES,
@@ -117,7 +118,12 @@
 				{/each}
 			</fieldset>
 
-			<p class="hint">Used by this preview and by PDF export.</p>
+			<!-- Names every consumer, and states the DR-012 trade-off where the
+			     geometry is actually being chosen — the honest place for it. -->
+			<p class="hint">
+				Used by the page layout, the export preview and PDF export. Page breaks shown while writing
+				are approximate.
+			</p>
 		</div>
 	{/if}
 </div>

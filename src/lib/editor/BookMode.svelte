@@ -14,7 +14,8 @@
 		type DocExportFormat
 	} from './export/actions';
 	import LayoutToggle from './print/LayoutToggle.svelte';
-	import PrintLayout from './print/PrintLayout.svelte';
+	import PreviewExportButton from './print/PreviewExportButton.svelte';
+	import ExactPreview from './print/ExactPreview.svelte';
 	import { loadLayoutView, saveLayoutView, type LayoutView } from './print/layout-view';
 	import {
 		DEFAULT_PAGE_SETUP,
@@ -72,9 +73,12 @@
 	let editorRef = $state<RichTextEditor | null>(null);
 	let view = $state<BookView>('editor');
 	// FR-035: the layout dimension is orthogonal to `view` — it only applies
-	// while the editor is the main pane, and persists per project.
+	// while the editor is the main pane, and persists per project. Both layouts
+	// are editing surfaces (DR-012).
 	let layout = $state<LayoutView>('continuous');
 	let pageSetup = $state<PageSetup>(DEFAULT_PAGE_SETUP);
+	/** INT-11: the exact paged.js look. Transient — never persisted as a layout. */
+	let previewOpen = $state(false);
 	/** Bumped to remount the editor when content changes underneath it (revert). */
 	let editorEpoch = $state(0);
 	let labels = $state<ProjectLabel[]>([]);
@@ -179,15 +183,23 @@
 	}
 
 	/**
-	 * Layout switch (FR-035, INT-10). Entering Print Layout flushes the editor so
-	 * the pages show what the writer actually wrote. Book mode has no zen (SCR-03
-	 * only), so there is nothing to exit here.
+	 * Layout switch (FR-035, INT-10). Pure restyling of the mounted editor — no
+	 * flush and no unmount, because the same editor writes in either layout
+	 * (DR-012).
 	 */
 	async function setLayout(next: LayoutView) {
 		if (next === layout) return;
-		if (next === 'print' && view === 'editor') await editorRef?.flush();
 		layout = next;
 		await saveLayoutView(project.id, next);
+	}
+
+	/**
+	 * INT-11: flush before paginating, so the exact preview shows what the writer
+	 * actually wrote rather than the last autosave.
+	 */
+	async function openPreview() {
+		if (view === 'editor') await editorRef?.flush();
+		previewOpen = true;
 	}
 
 	async function setPageSetup(next: PageSetup) {
@@ -325,6 +337,7 @@
 				onSetView={(next) => void setLayout(next)}
 				onSetupChange={(next) => void setPageSetup(next)}
 			/>
+			<PreviewExportButton onOpen={() => void openPreview()} />
 		{/if}
 		<ExportMenu items={DOC_EXPORT_ITEMS} onPick={(id) => exportActive(id as DocExportFormat)} />
 		<BookToolbar
@@ -372,27 +385,30 @@
 				/>
 			{/key}
 		{:else if phase === 'ready' && activeDoc}
-			<!-- The editor stays MOUNTED behind the preview (FR-035, INT-10) so
-			     returning to continuous keeps the caret, scroll and undo history. -->
+			<!-- ONE editor for both layouts (FR-035, DR-012) — `layout` restyles it
+			     rather than swapping it out. It also stays MOUNTED behind the exact
+			     preview (INT-11), so closing keeps the caret, scroll and undo. -->
 			<div class="surface">
-				<div class="continuous" class:hide={layout === 'print'}>
+				<div class="editing" class:hide={previewOpen}>
 					{#key `${activeDoc.id}:${editorEpoch}`}
 						<RichTextEditor
 							bind:this={editorRef}
 							docId={activeDoc.id}
 							initialContent={pmContent(activeDoc)}
+							{layout}
+							{pageSetup}
 							onStats={(next) => (stats = next)}
 						/>
 					{/key}
 				</div>
-				{#if layout === 'print'}
+				{#if previewOpen}
 					<!-- The ACTIVE document only, matching the ODT/RTF/DOCX export
 					     scope (FR-101/102); whole-binder pagination is future work. -->
-					<PrintLayout
+					<ExactPreview
 						docId={activeDoc.id}
 						title={activeDoc.title || project.name}
 						setup={pageSetup}
-						onEdit={() => void setLayout('continuous')}
+						onClose={() => (previewOpen = false)}
 					/>
 				{/if}
 			</div>
@@ -462,11 +478,11 @@
 
 <style>
 	.surface,
-	.continuous {
+	.editing {
 		height: 100%;
 		min-height: 0;
 	}
-	.continuous.hide {
+	.editing.hide {
 		display: none;
 	}
 </style>

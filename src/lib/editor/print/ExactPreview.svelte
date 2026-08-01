@@ -1,15 +1,16 @@
 <script lang="ts">
-	// CMP-22 page canvas (FR-035, INT-10): the document as discrete pages, using
-	// the same paged.js pipeline as PDF export. READ-ONLY by decision — paged.js
-	// chunks the DOM into page boxes, which fights ProseMirror's own DOM
-	// management, so continuous view stays the single editing surface.
+	// CMP-23 exact export preview (FR-035, INT-11, DR-012): the document as
+	// discrete pages, through the same paged.js pipeline the /print PDF route
+	// runs — so what this shows is what exports.
 	//
-	// The read-only affordance has to be obvious without feeling broken: there is
-	// no formatting ribbon (it would be a lie), the text is still selectable, and
-	// an Edit button sits above the pages — there is always a visible way back.
+	// READ-ONLY, and now honestly so. Print Layout used to BE this component,
+	// which made read-only-ness a wall the writer walked into; editing lives in
+	// the page layout now, and this is a transient look you ask for. It answers
+	// exactly one question — "where does it REALLY break?" — which is the one
+	// question the editable layout's measured breaks cannot answer (DR-012).
 	//
 	// The pipeline module is dynamically imported so paged.js and the renderer
-	// never enter the continuous-view chunk (NFR-01).
+	// never enter the editor chunk (NFR-01).
 	import { getDocument } from '$lib/persistence/document-repo';
 	import { estimateWords, paginateGuard } from './layout-view';
 	import type { PageSetup } from './page-setup';
@@ -19,13 +20,13 @@
 		docId,
 		title,
 		setup,
-		onEdit
+		onClose
 	}: {
 		docId: DocumentId;
 		title: string;
 		setup: PageSetup;
-		/** Back to continuous view — the way out, always visible. */
-		onEdit: () => void;
+		/** Back to writing — the way out, always visible. */
+		onClose: () => void;
 	} = $props();
 
 	type Phase = 'loading' | 'fonts' | 'paginating' | 'confirm' | 'ready' | 'error';
@@ -44,12 +45,19 @@
 		phase = 'loading';
 		pages = 0;
 		const record = await getDocument(id);
-		const content = record && typeof record.content === 'object' ? record.content : null;
-		if (!content) {
+		if (!record) {
 			phase = 'error';
 			return;
 		}
-		words = estimateWords(content as PmDocJson);
+		// A document nobody has typed into yet still carries `createDocument`'s
+		// empty-string default rather than ProseMirror JSON. That is an EMPTY
+		// DOCUMENT, not a failure — paginate one blank page instead of claiming
+		// something went wrong, which is what a fresh note used to be told.
+		const content: PmDocJson =
+			typeof record.content === 'object' && record.content !== null
+				? (record.content as PmDocJson)
+				: { type: 'doc', content: [] };
+		words = estimateWords(content);
 		// NFR-06: a very long document does not start paginating until asked —
 		// silence would be indistinguishable from a hang.
 		if (paginateGuard(words) === 'confirm' && !force) {
@@ -59,7 +67,7 @@
 		const { renderPagedDocument } = await import('./paginate');
 		const result = await renderPagedDocument({
 			host: target,
-			content: content as PmDocJson,
+			content,
 			title,
 			setup: pageSetup,
 			onPhase: (next) => (phase = next)
@@ -87,48 +95,56 @@
 		};
 	});
 
-	// Esc leaves Print Layout, mirroring how Esc exits zen (INT-03/INT-10).
+	// Esc closes the preview (INT-11) — it is a look, not a place.
 	function onKeydown(event: KeyboardEvent) {
-		if (event.key === 'Escape') onEdit();
+		if (event.key === 'Escape') onClose();
 	}
 </script>
 
 <svelte:window onkeydown={onKeydown} />
 
 <div
-	class="print-layout"
-	data-testid="print-layout"
-	data-print-state={phase}
+	class="exact-preview"
+	data-testid="exact-preview"
+	data-preview-state={phase}
 	data-fonts-status={fontsStatus}
 	data-pages={pages}
 >
 	<div class="caption">
-		<span class="badge" data-testid="print-readonly">Read-only preview</span>
+		<span class="badge" data-testid="preview-readonly">Exact export preview — read-only</span>
 		{#if phase === 'ready'}
-			<span class="count" data-testid="print-page-count">
+			<span class="count" data-testid="preview-page-count">
 				{pages}
 				{pages === 1 ? 'page' : 'pages'}
 			</span>
 		{/if}
-		<button type="button" class="edit" data-testid="print-edit" onclick={onEdit}> ✎ Edit </button>
+		<button type="button" class="close" data-testid="preview-close" onclick={onClose}>
+			Close
+		</button>
 	</div>
 
 	{#if phase === 'confirm'}
-		<div class="panel" data-testid="print-confirm">
+		<div class="panel" data-testid="preview-confirm">
 			<p>
 				This document is very long (about {words.toLocaleString()} words). Laying it out into pages will
 				take a while.
 			</p>
-			<button type="button" class="edit" data-testid="print-force" onclick={() => (forced = true)}>
+			<button
+				type="button"
+				class="close"
+				data-testid="preview-force"
+				onclick={() => (forced = true)}
+			>
 				Paginate anyway
 			</button>
 		</div>
 	{:else if phase === 'error'}
-		<p class="panel" role="alert" data-testid="print-error">
-			Couldn't lay this document out into pages. Your text is safe — switch back to Continuous.
+		<p class="panel" role="alert" data-testid="preview-error">
+			Couldn't lay this document out into pages. Your text is safe — close the preview and keep
+			writing.
 		</p>
 	{:else if phase !== 'ready'}
-		<p class="panel" aria-busy="true" data-testid="print-loading">
+		<p class="panel" aria-busy="true" data-testid="preview-loading">
 			Paginating…{#if slow}<br /><span class="soft"
 					>This is a long document — it may take a moment.</span
 				>{/if}
@@ -142,13 +158,13 @@
 		class="pages"
 		class:building={phase !== 'ready'}
 		role="document"
-		aria-label={`${title} — paginated preview, read-only`}
-		data-testid="print-pages"
+		aria-label={`${title} — exact export preview, read-only`}
+		data-testid="preview-pages"
 	></div>
 </div>
 
 <style>
-	.print-layout {
+	.exact-preview {
 		height: 100%;
 		overflow: auto;
 		background: var(--fill);
@@ -174,11 +190,11 @@
 		font-family: var(--font-mono);
 		font-size: var(--fs-100);
 	}
-	/* Keeps Edit at the right edge before the count exists (loading/confirm). */
+	/* Keeps Close at the right edge before the count exists (loading/confirm). */
 	.badge:last-of-type {
 		margin-right: auto;
 	}
-	.edit {
+	.close {
 		padding: 0.2rem 0.6rem;
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
@@ -188,10 +204,10 @@
 		cursor: pointer;
 		white-space: nowrap;
 	}
-	.edit:hover {
+	.close:hover {
 		background: var(--accent-soft);
 	}
-	.edit:focus-visible {
+	.close:focus-visible {
 		outline: 2px solid var(--accent);
 	}
 	.panel {
@@ -205,7 +221,7 @@
 		font-size: var(--fs-200);
 		text-align: center;
 	}
-	.panel .edit {
+	.panel .close {
 		margin-top: 0.75rem;
 	}
 	.soft {

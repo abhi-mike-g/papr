@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// FR-035 Print Layout: the continuous ⇄ paginated toggle, the read-only
-// contract, page setup driving real geometry, the fonts-before-pagination
-// ordering, and the NFR-01 laziness of paged.js. Run with
+// FR-035 Print Layout (DR-012): the EDITABLE page layout, the measured break
+// overlay, the separate read-only export preview, and the type-scale parity
+// that the first implementation got wrong. Run with
 // `env -u LD_LIBRARY_PATH bun run test:e2e tests/print-layout.test.ts`.
 
 /** Only paged.js ships this class name — the marker used by tests/nfr.test.ts. */
@@ -55,12 +55,61 @@ async function injectParagraphs(page: Page, n: number): Promise<void> {
 	);
 }
 
+/**
+ * The stored documents' content, straight from IndexedDB. Autosave is debounced
+ * (~500 ms, FR-031) and the layout switch no longer flushes — it has nothing to
+ * re-read — so poll this before navigating rather than racing the commit. It
+ * also makes the assertion the real one: the edit reached the repository.
+ */
+function persistedContent(page: Page): Promise<string> {
+	return page.evaluate(
+		() =>
+			new Promise<string>((resolve) => {
+				const req = indexedDB.open('papr');
+				req.onsuccess = () => {
+					try {
+						const store = req.result.transaction('documents', 'readonly').objectStore('documents');
+						const all = store.getAll();
+						all.onsuccess = () => resolve(JSON.stringify(all.result.map((d) => d.content)));
+						all.onerror = () => resolve('');
+					} catch {
+						resolve('');
+					}
+				};
+				req.onerror = () => resolve('');
+			})
+	);
+}
+
+/** Switch layout. Nothing to await but the styling — the editor never remounts. */
 async function toPrintLayout(page: Page) {
 	await page.getByTestId('segment-print').click();
-	await expect(page.getByTestId('print-layout')).toHaveAttribute('data-print-state', 'ready', {
+	await expect(page.getByTestId('editor-scroll')).toHaveAttribute('data-layout', 'print');
+}
+
+async function openExactPreview(page: Page) {
+	await page.getByTestId('preview-export').click();
+	await expect(page.getByTestId('exact-preview')).toHaveAttribute('data-preview-state', 'ready', {
 		timeout: 30_000
 	});
 }
+
+/** Computed type of the first body paragraph under `root`. */
+function bodyType(page: Page, root: string) {
+	return page.evaluate((selector) => {
+		const el = document.querySelector(`${selector} p`);
+		if (!el) throw new Error(`no paragraph under ${selector}`);
+		const style = getComputedStyle(el);
+		return {
+			fontSize: style.fontSize,
+			lineHeight: style.lineHeight,
+			fontFamily: style.fontFamily
+		};
+	}, root);
+}
+
+const breakCount = (page: Page) =>
+	page.getByTestId('page-breaks').getAttribute('data-break-count').then(Number);
 
 const pageCount = (page: Page) => page.locator('.pagedjs_page').count();
 
@@ -78,96 +127,266 @@ function expectSheet(
 	expect(Math.abs(box!.height - mmToPx(heightMm))).toBeLessThan(4);
 }
 
-test('FR-035/INT-10: toggle to Print Layout → real pages, not editable; toggle back → editing intact', async ({
+// ——— DR-012: Print Layout is a layout you write in ———
+
+test('FR-035/INT-10: Print Layout is editable — type on the page, and it persists', async ({
 	page
 }) => {
 	await createNote(page);
 	await page.getByTestId('doc-editor').click();
 	await page.keyboard.type('# The Deep');
 	await page.keyboard.press('Enter');
-	await page.keyboard.type('Body paragraph words.');
+	await page.keyboard.type('Written in continuous.');
 
 	await toPrintLayout(page);
 
-	// Discrete pages carrying the document, with the preview's page numbering.
-	expect(await pageCount(page)).toBeGreaterThanOrEqual(1);
-	await expect(page.getByTestId('print-pages')).toContainText('Body paragraph words.');
-	await expect(page.getByTestId('print-page-count')).toContainText('page');
-	await expect(page.getByTestId('print-readonly')).toContainText('Read-only');
-
-	// Read-only: no editing surface at all, and the ribbon's formatting controls
-	// are gone with the editor (they would be a lie here).
-	const pages = page.getByTestId('print-pages');
-	expect(await pages.locator('[contenteditable="true"]').count()).toBe(0);
-	await expect(page.getByTestId('doc-editor')).toBeHidden();
-
-	// Typing into the page area changes nothing.
-	await pages.locator('.pagedjs_page').first().click();
-	await page.keyboard.type('THIS MUST NOT APPEAR');
-	await expect(pages).not.toContainText('THIS MUST NOT APPEAR');
-
-	// Back to continuous: the editor is the same one, content untouched.
-	await page.getByTestId('print-edit').click();
+	// The page column is a real sheet, and it is the SAME editor — still visible,
+	// still contenteditable, with its ribbon.
 	await expect(page.getByTestId('doc-editor')).toBeVisible();
-	await expect(page.getByTestId('print-layout')).toHaveCount(0);
-	await expect(page.getByTestId('doc-editor')).toContainText('The Deep');
-	await expect(page.getByTestId('doc-editor')).toContainText('Body paragraph words.');
-	await expect(page.getByTestId('doc-editor')).not.toContainText('THIS MUST NOT APPEAR');
+	await expect(page.getByTestId('doc-editor')).toHaveAttribute('contenteditable', 'true');
+	await expect(page.getByTestId('editor-ribbon')).toBeVisible();
+	const column = page.locator('.editor-page');
+	expect(Math.abs((await column.boundingBox())!.width - mmToPx(210))).toBeLessThan(4);
 
-	// …and editing still works.
+	// The defect, inverted: typing on the page WORKS.
 	await page.getByTestId('doc-editor').click();
 	await page.keyboard.press('ControlOrMeta+End');
-	await page.keyboard.type(' Still editable.');
-	await expect(page.getByTestId('doc-editor')).toContainText('Still editable.');
+	await page.keyboard.type(' Written on the page.');
+	await expect(page.getByTestId('doc-editor')).toContainText('Written on the page.');
+
+	// Formatting works here too — the ribbon is not decoration.
+	await page.keyboard.press('ControlOrMeta+a');
+	await page.getByTestId('editor-ribbon').getByLabel('Bold').click();
+	await expect(page.locator('[data-testid="doc-editor"] strong').first()).toBeVisible();
+
+	// The old read-only affordances are gone, not merely hidden.
+	await expect(page.getByTestId('print-readonly')).toHaveCount(0);
+	await expect(page.getByTestId('print-edit')).toHaveCount(0);
+
+	// FR-031: it autosaves like any other edit — through the repository, on the
+	// ordinary debounce — and survives a reload.
+	await expect.poll(() => persistedContent(page)).toContain('Written on the page.');
+	await page.reload();
+	await expect(page.getByTestId('doc-editor')).toContainText('Written on the page.', {
+		timeout: 15_000
+	});
+	// …and the layout choice came back with it (per-project persistence).
+	await expect(page.getByTestId('editor-scroll')).toHaveAttribute('data-layout', 'print');
+
+	// Still editable after the reload, still on the page.
+	await page.getByTestId('doc-editor').click();
+	await page.keyboard.press('ControlOrMeta+End');
+	await page.keyboard.type(' And again.');
+	await expect(page.getByTestId('doc-editor')).toContainText('And again.');
 });
 
-test('FR-035: the layout choice persists per project', async ({ page }) => {
+test('FR-033: word count and cursor keep updating while writing on the page', async ({ page }) => {
+	await createNote(page);
+	await toPrintLayout(page);
+	await page.getByTestId('doc-editor').click();
+	await page.keyboard.type('one two three four five');
+	await expect(page.getByTestId('word-count')).toContainText('5 words');
+	await expect(page.getByTestId('cursor-pos')).not.toContainText('ln –');
+});
+
+// ——— DEFECT 1: one type scale, three surfaces ———
+
+test('FR-035: body type is identical in Continuous and Print Layout', async ({ page }) => {
 	await createNote(page);
 	await page.getByTestId('doc-editor').click();
-	await page.keyboard.type('Persisted layout.');
-	await toPrintLayout(page);
+	await page.keyboard.type('Body paragraph for measuring.');
 
-	await page.reload();
-	await expect(page.getByTestId('print-layout')).toHaveAttribute('data-print-state', 'ready', {
-		timeout: 30_000
-	});
-	expect(await pageCount(page)).toBeGreaterThanOrEqual(1);
+	const continuous = await bodyType(page, '[data-testid="doc-editor"]');
+	await toPrintLayout(page);
+	const print = await bodyType(page, '[data-testid="doc-editor"]');
+
+	expect(print).toEqual(continuous);
+
+	// Not merely equal by luck: both resolve from the token the FR-121 setting
+	// writes. The original bug was paged content inheriting the 14px app chrome.
+	const editorFs = await page.evaluate(() =>
+		getComputedStyle(document.documentElement).getPropertyValue('--editor-fs').trim()
+	);
+	expect(print.fontSize).toBe(editorFs);
+	const chromeFs = await page.evaluate(() => getComputedStyle(document.body).fontSize);
+	expect(print.fontSize).not.toBe(chromeFs);
 });
 
-test('FR-035: page setup drives the preview — a taller page fits more, and the export route agrees', async ({
+test('FR-035: the exact export preview renders at the same type scale as the editor', async ({
+	page
+}) => {
+	await createNote(page);
+	await page.getByTestId('doc-editor').click();
+	await page.keyboard.type('Body paragraph for measuring.');
+
+	const editor = await bodyType(page, '[data-testid="doc-editor"]');
+	await openExactPreview(page);
+	const paged = await bodyType(page, '.pagedjs_page');
+
+	// This is the regression that shipped: paged output fell through to the app
+	// chrome (14px, UI face) instead of the document type.
+	expect(paged.fontSize).toBe(editor.fontSize);
+	expect(paged.lineHeight).toBe(editor.lineHeight);
+	expect(paged.fontFamily).toBe(editor.fontFamily);
+});
+
+test('FR-035/FR-121: the typography setting moves every surface together', async ({ page }) => {
+	await createNote(page);
+	await page.getByTestId('doc-editor').click();
+	await page.keyboard.type('Body paragraph for measuring.');
+
+	const before = (await bodyType(page, '[data-testid="doc-editor"]')).fontSize;
+	// Leaving the page is a full navigation; let the edit commit first.
+	await expect.poll(() => persistedContent(page)).toContain('Body paragraph for measuring.');
+
+	// Raise the editor font size through the real settings surface (FR-121).
+	await page.goto('/settings');
+	await page.getByTestId('range-font-size').fill('21');
+	await expect(page.getByTestId('val-font-size')).toContainText('21');
+	await page.goBack();
+	await expect(page.getByTestId('doc-editor')).toBeVisible();
+
+	const continuous = await bodyType(page, '[data-testid="doc-editor"]');
+	expect(continuous.fontSize).toBe('21px');
+	expect(continuous.fontSize).not.toBe(before);
+
+	// Print Layout follows, because it IS this editor…
+	await toPrintLayout(page);
+	expect((await bodyType(page, '[data-testid="doc-editor"]')).fontSize).toBe('21px');
+
+	// …and so does the paged pipeline, which is the part that used to ignore it
+	// completely and paginate at a fixed 14px.
+	await openExactPreview(page);
+	expect((await bodyType(page, '.pagedjs_page')).fontSize).toBe('21px');
+});
+
+// ——— Page setup drives the column AND the break interval ———
+
+test('FR-035: page setup changes both the column width and the break interval', async ({
 	page
 }) => {
 	test.setTimeout(120_000);
 	await createNote(page);
-	// Long enough to span several A4 pages, so a size change is unambiguous.
 	await injectParagraphs(page, 120);
 	await page.reload();
 	await expect(page.getByTestId('doc-editor')).toContainText('Paragraph 1 ');
 
 	await toPrintLayout(page);
-	const a4Pages = await pageCount(page);
-	const a4Box = await page.locator('.pagedjs_page').first().boundingBox();
-	expect(a4Pages).toBeGreaterThan(1);
+	await expect(page.getByTestId('page-breaks')).toBeVisible();
+	const a4Breaks = await breakCount(page);
+	const a4Width = (await page.locator('.editor-page').boundingBox())!.width;
+	expect(a4Breaks).toBeGreaterThan(1);
+	expect(Math.abs(a4Width - mmToPx(210))).toBeLessThan(4);
 
-	// Legal is 355.6mm tall vs A4's 297mm — same width, more lines per page.
+	// Legal: wider AND taller than A4, so the column widens and the same text
+	// needs fewer pages.
 	await page.getByTestId('page-setup').click();
 	await page.getByTestId('page-size').selectOption('legal');
 	await page.keyboard.press('Escape');
-	await expect(page.getByTestId('print-layout')).toHaveAttribute('data-print-state', 'ready', {
-		timeout: 30_000
-	});
-	const legalPages = await pageCount(page);
-	const legalBox = await page.locator('.pagedjs_page').first().boundingBox();
 
-	// Real geometry, not a coincidence: each sheet measures its configured size.
-	expect(legalPages).toBeLessThan(a4Pages);
-	expectSheet(a4Box, 210, 297);
-	expectSheet(legalBox, 215.9, 355.6);
+	await expect
+		.poll(async () => (await page.locator('.editor-page').boundingBox())!.width)
+		.toBeGreaterThan(a4Width);
+	expect(
+		Math.abs((await page.locator('.editor-page').boundingBox())!.width - mmToPx(215.9))
+	).toBeLessThan(4);
+	await expect.poll(() => breakCount(page)).toBeLessThan(a4Breaks);
 
-	// The PDF export route reads the SAME stored page setup — its sheets match
-	// the preview's, which is the geometry the browser prints.
+	// A bigger top/bottom margin shrinks the usable block, so breaks come sooner.
+	const legalBreaks = await breakCount(page);
+	await page.getByTestId('page-setup').click();
+	await page.getByTestId('margin-top').fill('50');
+	await page.getByTestId('margin-top').blur();
+	await page.getByTestId('margin-bottom').fill('50');
+	await page.getByTestId('margin-bottom').blur();
+	await page.keyboard.press('Escape');
+	await expect.poll(() => breakCount(page)).toBeGreaterThan(legalBreaks);
+});
+
+test('FR-035: the break overlay says it is approximate and never blocks a click', async ({
+	page
+}) => {
+	await createNote(page);
+	await injectParagraphs(page, 80);
+	await page.reload();
+	await toPrintLayout(page);
+	await expect(page.getByTestId('page-breaks')).toBeVisible();
+
+	// DR-012: the UI must not imply export fidelity.
+	await expect(page.getByTestId('page-breaks-note')).toContainText('Approximate');
+	await expect(page.getByTestId('page-breaks-note')).toContainText('Preview export');
+
+	// A click near a break rule must reach the text and place a caret, not land
+	// on the overlay — the failure mode an editable page layout cannot have.
+	const rule = page.locator('[data-testid="page-breaks"] .mark').first();
+	// The first rule sits a full page down, below the fold — scroll it into the
+	// viewport or the click lands nowhere.
+	await rule.scrollIntoViewIfNeeded();
+	const box = (await rule.boundingBox())!;
+	await page.mouse.click(box.x + box.width / 2, box.y + 4);
+	await expect(page.getByTestId('doc-editor')).toBeFocused();
+});
+
+// ——— INT-11: the exact preview keeps the paged.js work ———
+
+test('INT-11: Preview export renders real paged.js pages, read-only, and closes back', async ({
+	page
+}) => {
+	await createNote(page);
+	await page.getByTestId('doc-editor').click();
+	await page.keyboard.type('Body paragraph words.');
+	await toPrintLayout(page);
+
+	await openExactPreview(page);
+	expect(await pageCount(page)).toBeGreaterThanOrEqual(1);
+	await expect(page.getByTestId('preview-pages')).toContainText('Body paragraph words.');
+	await expect(page.getByTestId('preview-page-count')).toContainText('page');
+	await expect(page.getByTestId('preview-readonly')).toContainText('read-only');
+
+	// Read-only for real: no editing surface inside the pages, and the live
+	// editor is hidden behind rather than typed into.
+	const pages = page.getByTestId('preview-pages');
+	expect(await pages.locator('[contenteditable="true"]').count()).toBe(0);
+	await expect(page.getByTestId('doc-editor')).toBeHidden();
+	await pages.locator('.pagedjs_page').first().click();
+	await page.keyboard.type('THIS MUST NOT APPEAR');
+	await expect(pages).not.toContainText('THIS MUST NOT APPEAR');
+
+	// Closing returns to writing, in the layout we came from — the preview is a
+	// look, not a mode, so it never touches the persisted layout choice.
+	await page.getByTestId('preview-close').click();
+	await expect(page.getByTestId('doc-editor')).toBeVisible();
+	await expect(page.getByTestId('exact-preview')).toHaveCount(0);
+	await expect(page.getByTestId('editor-scroll')).toHaveAttribute('data-layout', 'print');
+	await expect(page.getByTestId('doc-editor')).not.toContainText('THIS MUST NOT APPEAR');
+
+	// Esc is the other way out (INT-11).
+	await openExactPreview(page);
+	await page.keyboard.press('Escape');
+	await expect(page.getByTestId('exact-preview')).toHaveCount(0);
+});
+
+test('INT-11: the preview is reachable from Continuous too, and agrees with the export route', async ({
+	page
+}) => {
+	test.setTimeout(120_000);
+	await createNote(page);
+	await injectParagraphs(page, 60);
+	await page.reload();
+	await expect(page.getByTestId('doc-editor')).toContainText('Paragraph 1 ');
+
+	// Page setup applies regardless of which layout you are writing in.
+	await page.getByTestId('page-setup').click();
+	await page.getByTestId('page-size').selectOption('legal');
+	await page.keyboard.press('Escape');
+
+	await openExactPreview(page);
+	expectSheet(await page.locator('.pagedjs_page').first().boundingBox(), 215.9, 355.6);
+
+	// The PDF export route reads the SAME stored page setup and the same
+	// pipeline — its sheets match the preview's, which is what the browser prints.
 	const popupEvent = page.waitForEvent('popup');
-	await page.getByTestId('print-edit').click();
+	await page.getByTestId('preview-close').click();
 	await page.getByTestId('export-menu').click();
 	await page.getByTestId('export-pdf').click();
 	const popup = await popupEvent;
@@ -203,20 +422,20 @@ test('FR-035/FR-034: pagination begins only after the document fonts are ready',
 		new MutationObserver((records) => {
 			for (const record of records) {
 				const el = record.target as Element;
-				if (el.getAttribute('data-testid') === 'print-layout') {
+				if (el.getAttribute('data-testid') === 'exact-preview') {
 					(window as unknown as { __phases: string[] }).__phases.push(
-						el.getAttribute('data-print-state') ?? ''
+						el.getAttribute('data-preview-state') ?? ''
 					);
 				}
 			}
 		}).observe(document.body, {
 			subtree: true,
 			attributes: true,
-			attributeFilter: ['data-print-state']
+			attributeFilter: ['data-preview-state']
 		});
 	});
 
-	await toPrintLayout(page);
+	await openExactPreview(page);
 
 	const phases = await page.evaluate(() => (window as unknown as { __phases: string[] }).__phases);
 	const fonts = phases.indexOf('fonts');
@@ -228,12 +447,16 @@ test('FR-035/FR-034: pagination begins only after the document fonts are ready',
 
 	// …and the font set really had settled when pagination started, rather than
 	// the phase merely being labelled in the right order.
-	await expect(page.getByTestId('print-layout')).toHaveAttribute('data-fonts-status', 'loaded');
+	await expect(page.getByTestId('exact-preview')).toHaveAttribute('data-fonts-status', 'loaded');
 	const usedFace = await page.evaluate(() => document.fonts.check("400 1em 'Playfair Display'"));
 	expect(usedFace).toBe(true);
 });
 
-test('NFR-01: paged.js loads only when Print Layout is entered', async ({ page }) => {
+// ——— Scoping, laziness, zen ———
+
+test('NFR-01: paged.js loads only for the export preview — never to write on a page', async ({
+	page
+}) => {
 	const scripts: { url: string; body: string }[] = [];
 	const pending: Promise<void>[] = [];
 	page.on('response', (response) => {
@@ -257,7 +480,7 @@ test('NFR-01: paged.js loads only when Print Layout is entered', async ({ page }
 	await page.waitForLoadState('networkidle');
 	expect(await loadedPagedjs(), 'paged.js loaded on the dashboard').toBe(false);
 
-	// Continuous view: still nothing — the toggle is present but unpressed.
+	// Continuous view: still nothing.
 	await page.getByTestId('new-project').click();
 	await page.getByTestId('chooser-note').click();
 	await expect(page.getByTestId('doc-editor')).toBeVisible();
@@ -267,28 +490,70 @@ test('NFR-01: paged.js loads only when Print Layout is entered', async ({ page }
 	await page.waitForLoadState('networkidle');
 	expect(await loadedPagedjs(), 'paged.js loaded in continuous view').toBe(false);
 
-	// Positive control: entering Print Layout pulls it in.
+	// Print Layout: STILL nothing — the whole point of DR-012 is that writing on
+	// a page costs no pagination engine.
 	await toPrintLayout(page);
-	expect(await loadedPagedjs(), 'paged.js did NOT load for Print Layout').toBe(true);
+	await page.waitForLoadState('networkidle');
+	expect(await loadedPagedjs(), 'paged.js loaded merely to show the page layout').toBe(false);
+
+	// Positive control: the export preview pulls it in.
+	await openExactPreview(page);
+	expect(await loadedPagedjs(), 'paged.js did NOT load for the export preview').toBe(true);
 });
 
-test('FR-035: the toggle is offered in note and book, and in neither typeset nor diagram', async ({
+test('INT-03/INT-10: zen keeps the page but drops the break furniture', async ({ page }) => {
+	await createNote(page);
+	await injectParagraphs(page, 80);
+	await page.reload();
+	await toPrintLayout(page);
+	await expect(page.getByTestId('page-breaks')).toBeVisible();
+
+	const width = (await page.locator('.editor-page').boundingBox())!.width;
+	await page.getByTestId('zen-toggle').click();
+	await expect(page.getByTestId('zen-exit')).toBeVisible();
+
+	// Furniture gone, page kept — no reflow shock mid-thought.
+	await expect(page.getByTestId('page-breaks')).toHaveCount(0);
+	await expect(page.getByTestId('page-breaks-note')).toHaveCount(0);
+	expect((await page.locator('.editor-page').boundingBox())!.width).toBeCloseTo(width, 0);
+
+	// …and it is still the editor: zen on a page is still writing.
+	await page.getByTestId('doc-editor').click();
+	await page.keyboard.press('ControlOrMeta+End');
+	await page.keyboard.type(' Zen on a page.');
+	await expect(page.getByTestId('doc-editor')).toContainText('Zen on a page.');
+
+	await page.keyboard.press('Escape');
+	await expect(page.getByTestId('page-breaks')).toBeVisible();
+	await expect(page.getByTestId('editor-scroll')).toHaveAttribute('data-layout', 'print');
+});
+
+test('FR-035: layout toggle and export preview are offered in note and book only', async ({
 	page
 }) => {
 	await createNote(page);
 	await expect(page.getByTestId('layout-toggle')).toBeVisible();
+	await expect(page.getByTestId('preview-export')).toBeVisible();
 
 	await page.goto('/');
 	await page.getByTestId('new-project').click();
 	await page.getByTestId('chooser-book').click();
 	await expect(page.getByTestId('doc-editor')).toBeVisible();
 	await expect(page.getByTestId('layout-toggle')).toBeVisible();
+	await expect(page.getByTestId('preview-export')).toBeVisible();
+
+	// …and a book writes on the page too, into the ACTIVE document.
+	await page.getByTestId('segment-print').click();
+	await page.getByTestId('doc-editor').click();
+	await page.keyboard.type('Chapter one, on the page.');
+	await expect(page.getByTestId('doc-editor')).toContainText('Chapter one, on the page.');
 
 	await page.goto('/');
 	await page.getByTestId('new-project').click();
 	await page.getByTestId('chooser-diagram').click();
 	await expect(page.getByTestId('excalidraw-canvas')).toBeVisible();
 	await expect(page.getByTestId('layout-toggle')).toHaveCount(0);
+	await expect(page.getByTestId('preview-export')).toHaveCount(0);
 
 	await page.goto('/');
 	await page.getByTestId('new-project').click();
@@ -296,4 +561,5 @@ test('FR-035: the toggle is offered in note and book, and in neither typeset nor
 	await expect(page).toHaveURL(/\/project\//);
 	await expect(page.getByTestId('export-menu')).toBeVisible();
 	await expect(page.getByTestId('layout-toggle')).toHaveCount(0);
+	await expect(page.getByTestId('preview-export')).toHaveCount(0);
 });

@@ -1,7 +1,8 @@
 // Layout view state (FR-035, INT-10): which of the two layouts a project was
-// last read in, persisted through the settings repository — the same shape as
-// `workspace/pane-state.ts`, because it is the same kind of per-project view
-// preference. Plus the NFR-06 size guard, kept here so it is pure and testable.
+// last WRITTEN in — both are editing surfaces (DR-012) — persisted through the
+// settings repository, the same shape as `workspace/pane-state.ts`, because it
+// is the same kind of per-project view preference. Plus the NFR-06 size guard
+// for the exact preview, kept here so it is pure and testable.
 import { getSetting, setSetting } from '$lib/persistence/settings-repo';
 import type { PmDocJson, ProjectId } from '$lib/shared/types';
 

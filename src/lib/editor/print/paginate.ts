@@ -9,6 +9,7 @@
 // looks entirely plausible, which is why the phase is reported and the font
 // status is captured rather than assumed.
 import { pageCss, type PageSetup } from './page-setup';
+import { docTypeScaleCss, PAGED_DOC_SELECTORS } from '../doc-type-scale';
 import type { PmDocJson } from '$lib/shared/types';
 
 export type PaginatePhase = 'fonts' | 'paginating';
@@ -107,18 +108,36 @@ export async function renderPagedDocument(options: PagedRenderOptions): Promise<
 		import('pagedjs')
 	]);
 	const body = renderHtmlBody(content, { title, diagrams });
-	const markup = options.includeTitle
+	const inner = options.includeTitle
 		? `<h1 class="doc-title">${escapeText(title)}</h1>${body}`
 		: body;
+	// The wrapper DOC_CSS's `main` rules were always written for and never got:
+	// this pipeline fed paged.js bare body markup, so those rules matched
+	// nothing and the pages fell through to the APP CHROME's type — 14px in the
+	// UI face — while the editor rendered the same text at `--editor-fs`. The
+	// wrapper makes the export stylesheet apply at all; the type-scale layer
+	// below then binds it to the editor's tokens (DR-012).
+	const markup = `<main class="papr-doc">${inner}</main>`;
 
 	// Re-paginating (page setup changed, document switched) starts from a clean
 	// host — paged.js appends, it does not replace.
 	host.replaceChildren();
 	await new Previewer().preview(
 		markup,
-		// DOC_CSS first, then the page geometry: `pageCss` wins over DOC_CSS's
-		// own default `@page` margin, and both consumers pass the same string.
-		[{ 'papr-doc-css': `${DOC_CSS}\nmain { margin: 0; max-width: none; }\n${pageCss(setup)}` }],
+		// Order is the override chain: DOC_CSS's document styling, then the type
+		// scale bound to the same tokens the editor reads, then the page
+		// geometry — so `pageCss` wins over DOC_CSS's default `@page` margin and
+		// both consumers pass the identical string.
+		[
+			{
+				'papr-doc-css': [
+					DOC_CSS,
+					'main.papr-doc { margin: 0; max-width: none; }',
+					docTypeScaleCss(PAGED_DOC_SELECTORS),
+					pageCss(setup)
+				].join('\n')
+			}
+		],
 		host
 	);
 
