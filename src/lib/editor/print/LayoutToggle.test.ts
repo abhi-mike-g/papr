@@ -49,6 +49,18 @@ describe('layout toggle (CMP-21)', () => {
 			expect(title.toLowerCase(), id).toContain('write');
 		}
 	});
+
+	// The toolbar puts "pages you write on" a few pixels from the exact
+	// `⎙ Preview export`. The `≈` is what tells them apart before either is
+	// opened — the same glyph the caption and every break mark carry.
+	it('marks the print segment approximate, in the label and not only on hover', () => {
+		mount('continuous');
+		const print = screen.getByTestId('segment-print');
+		expect(print.textContent).toContain('≈');
+		expect(print.getAttribute('title')?.toLowerCase()).toContain('approximate');
+		// Continuous has no page breaks to qualify, so it carries no marker.
+		expect(screen.getByTestId('segment-continuous').textContent).not.toContain('≈');
+	});
 });
 
 describe('page setup popover (CMP-21)', () => {

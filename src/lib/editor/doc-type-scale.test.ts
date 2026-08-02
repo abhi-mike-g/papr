@@ -10,7 +10,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+	DOC_BLOCK_GAP,
 	DOC_HEADING_SCALE,
+	DOC_LIST_INDENT,
 	DOC_TYPE_FALLBACK,
 	PAGED_DOC_SELECTORS,
 	docTypeScaleCss
@@ -90,6 +92,40 @@ describe('both surfaces name the same tokens', () => {
 
 	it('scales headings in em, never a second absolute scale', () => {
 		for (const size of Object.values(DOC_HEADING_SCALE)) expect(size).toMatch(/em$/);
+	});
+
+	// papr's shell loads Tailwind, whose preflight zeroes block margins and
+	// strips list markers — from the paged output too, since it renders inside
+	// that shell. The editor restores both; the paged pipeline restored neither,
+	// so PDFs exported with paragraphs run together and bullets missing.
+	it('restores the block rhythm Tailwind preflight strips, matching the editor', () => {
+		expect(css).toContain(`> * + * { margin-top: ${DOC_BLOCK_GAP}; }`);
+		const rule = /:global\(\.papr-prose > \* \+ \*\)\s*\{([^}]*)\}/.exec(EDITOR);
+		expect(rule, '.papr-prose > * + * rule not found').not.toBeNull();
+		expect(rule![1]).toContain(`margin-top: ${DOC_BLOCK_GAP}`);
+	});
+
+	it('restores list markers and indent, matching the editor', () => {
+		expect(css).toContain(`ul { list-style: disc; padding-left: ${DOC_LIST_INDENT}; }`);
+		expect(css).toContain(`ol { list-style: decimal; padding-left: ${DOC_LIST_INDENT}; }`);
+		for (const [tag, style] of [
+			['ul', 'disc'],
+			['ol', 'decimal']
+		]) {
+			const rule = new RegExp(`:global\\(\\.papr-prose ${tag}\\)\\s*\\{([^}]*)\\}`).exec(EDITOR);
+			expect(rule, `editor ${tag} rule not found`).not.toBeNull();
+			expect(rule![1]).toContain(`list-style: ${style}`);
+			expect(rule![1]).toContain(`padding-left: ${DOC_LIST_INDENT}`);
+		}
+	});
+
+	// The list rules land AFTER DOC_CSS's task-list exception, so without a
+	// higher-specificity re-assert a checklist would sprout bullets.
+	it('keeps task lists free of discs despite following DOC_CSS in the cascade', () => {
+		expect(DOC_CSS).toContain("ul[data-type='taskList']");
+		const listRule = css.indexOf('ul { list-style: disc');
+		const taskRule = css.indexOf("ul[data-type='taskList'] { list-style: none");
+		expect(taskRule).toBeGreaterThan(listRule);
 	});
 });
 

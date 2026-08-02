@@ -11,13 +11,22 @@
 	// order, so announcing "Page 3" mid-sentence would corrupt the text for a
 	// screen reader. The caption above the column carries the same information in
 	// document order (NFR-04).
+	//
+	// Every mark reads `≈ Page n`, never a bare `Page n`. A bare page number is
+	// an authoritative claim, and a measured break is not entitled to make one —
+	// the sticky caption states the caveat, but the caption is at the top of the
+	// column and the writer is on page four. The `≈` travels with the claim.
 	let { marks }: { marks: { top: number; page: number }[] } = $props();
 </script>
 
 <div class="layer" aria-hidden="true" data-testid="page-breaks" data-break-count={marks.length}>
 	{#each marks as mark (mark.page)}
-		<div class="mark" style={`top:${mark.top}px`}>
-			<span class="num">Page {mark.page}</span>
+		<div
+			class="mark"
+			style={`top:${mark.top}px`}
+			title="Approximate page break — use Preview export for the exact pages your PDF will have"
+		>
+			<span class="num">≈ Page {mark.page}</span>
 		</div>
 	{/each}
 </div>

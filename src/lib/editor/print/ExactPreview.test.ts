@@ -119,6 +119,20 @@ describe('read-only contract (CMP-23)', () => {
 		expect(onClose).toHaveBeenCalled();
 	});
 
+	// The mirror of the page column's caption: that one says approximate and
+	// points here, this one says exact. Both surfaces show numbered pages, so
+	// these two sentences are the only thing telling them apart.
+	it('claims the fidelity the page column disclaims', async () => {
+		mount();
+		await waitFor(() => expect(root().getAttribute('data-preview-state')).toBe('ready'));
+		const badge = screen.getByTestId('preview-readonly').textContent ?? '';
+		expect(badge).toContain('Exact');
+		expect(badge).toContain('PDF');
+		// It must never hedge — hedging here would leave nothing exact at all.
+		expect(badge.toLowerCase()).not.toContain('approximate');
+		expect(badge).not.toContain('≈');
+	});
+
 	it('renders no editable surface — no contenteditable, no textbox role', async () => {
 		mount();
 		await waitFor(() => expect(root().getAttribute('data-preview-state')).toBe('ready'));

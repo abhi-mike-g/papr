@@ -354,11 +354,14 @@
 				</button>
 			{/if}
 			<!-- The honest caption (DR-012): these breaks are measured, not
-			     paged.js-exact, and the UI must never imply otherwise. Hidden in
-			     zen along with the marks — both are furniture, not text. -->
+			     paged.js-exact, and the UI must never imply otherwise. STICKY —
+			     a caption that scrolls away has stopped being true by the time the
+			     writer reaches page four, which is exactly when they are looking at
+			     a page number and deciding whether to trust it. Hidden in zen along
+			     with the marks: both are furniture, not text. -->
 			{#if paged && !zen}
 				<p class="approx" data-testid="page-breaks-note">
-					Approximate page breaks — use Preview export for the exact pagination
+					≈ Approximate page breaks · <strong>Preview export</strong> shows the real PDF pages
 				</p>
 			{/if}
 			<div class="editor-page" class:page-column={paged} style={columnStyle}>
@@ -448,11 +451,25 @@
 	.editor-scroll.paged {
 		background: var(--fill);
 	}
+	/* Sticks to the top of the scroll area so the caveat is on screen for as
+	   long as the marks it qualifies are. Sits in the `--fill` gutter above the
+	   sheet, not on it, so the page scrolls cleanly underneath. */
 	.approx {
-		margin: 0.9rem auto 0;
+		position: sticky;
+		top: 0;
+		z-index: 2;
+		margin: 0;
+		padding: 0.45rem 0.75rem;
+		background: var(--fill);
 		color: var(--text-soft);
 		font-size: var(--fs-100);
 		text-align: center;
+	}
+	/* The named surface, not shouting — it is the answer to "so where does it
+	   really break?", so it has to be findable at a glance. */
+	.approx strong {
+		color: var(--text);
+		font-weight: 500;
 	}
 
 	.editor-page {

@@ -39,6 +39,20 @@ export const DOC_HEADING_SCALE = { h1: '1.5em', h2: '1.25em', h3: '1em' } as con
 export const DOC_HEADING_LINE_HEIGHT = '1.2';
 
 /**
+ * Space between blocks, mirroring `.papr-prose > * + *`.
+ *
+ * This is not cosmetic tidying. papr's app shell loads Tailwind, whose preflight
+ * zeroes margins and strips list markers from every element — including the
+ * paged output, which renders inside that shell. The editor restores both on
+ * `.papr-prose`; the paged pipeline restored neither, so exported PDFs came out
+ * with paragraphs run together and bulleted lists with no bullets. Same class of
+ * bug as the type scale: the paged surface silently inheriting app-level CSS
+ * that was never meant for it.
+ */
+export const DOC_BLOCK_GAP = '0.75em';
+export const DOC_LIST_INDENT = '1.4em';
+
+/**
  * CSS binding `selectors`' document type to the same tokens the editor reads.
  * Both consumers — the in-app exact preview and the `/print` export route —
  * render inside the app shell, so the tokens resolve live and the paged
@@ -58,7 +72,17 @@ export function docTypeScaleCss(selectors: string[]): string {
 		...selectors.flatMap((s) => [
 			`${s} h1 { font-size: ${DOC_HEADING_SCALE.h1}; }`,
 			`${s} h2 { font-size: ${DOC_HEADING_SCALE.h2}; }`,
-			`${s} h3 { font-size: ${DOC_HEADING_SCALE.h3}; }`
+			`${s} h3 { font-size: ${DOC_HEADING_SCALE.h3}; }`,
+			// Restores what Tailwind's preflight strips. `> * + *` rather than a
+			// margin on every block, so the first block on each paged.js page sits
+			// flush against the top margin instead of being pushed off it.
+			`${s} > * + * { margin-top: ${DOC_BLOCK_GAP}; }`,
+			`${s} ul { list-style: disc; padding-left: ${DOC_LIST_INDENT}; }`,
+			`${s} ol { list-style: decimal; padding-left: ${DOC_LIST_INDENT}; }`,
+			// Re-asserted after the rules above, and higher-specificity, so a task
+			// list keeps its checkboxes instead of gaining discs (DOC_CSS says the
+			// same thing, but earlier in the cascade).
+			`${s} ul[data-type='taskList'] { list-style: none; padding-left: 0.2em; }`
 		])
 	].join('\n');
 }

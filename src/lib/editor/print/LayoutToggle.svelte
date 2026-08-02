@@ -32,10 +32,13 @@
 		active={view}
 		segments={[
 			{ id: 'continuous', label: '▤ Continuous', title: 'Write on one continuous scrolling page' },
+			// The `≈` is the same glyph the page column's caption and every break
+			// mark carry, so the toolbar itself separates "pages you write on" from
+			// the exact `⎙ Preview export` sitting a few pixels to the right.
 			{
 				id: 'print',
-				label: '▥ Print layout',
-				title: 'Write on a real-size page (page breaks are approximate)'
+				label: '▥ Print layout ≈',
+				title: 'Write on a real-size page — page breaks here are approximate'
 			}
 		]}
 		onSelect={(id) => onSetView(id as LayoutView)}

@@ -3,6 +3,11 @@
 	// It sits beside the Export menu rather than on the layout toggle because it
 	// is an action about *exporting*, not a layout you write in — the toggle's
 	// two segments are both editing surfaces now.
+	//
+	// Its tooltip is written against CMP-21's, as a contrasting pair — the print
+	// segment says "approximate", this says "exact" — because a writer reads
+	// these two controls together and needs to know which one the PDF agrees
+	// with, not what each does in isolation.
 	let { onOpen }: { onOpen: () => void } = $props();
 </script>
 
@@ -10,7 +15,7 @@
 	type="button"
 	class="trigger"
 	data-testid="preview-export"
-	title="See the exact page breaks this document will export with"
+	title="Read-only — the exact pages your PDF will have"
 	onclick={onOpen}
 >
 	⎙ Preview export

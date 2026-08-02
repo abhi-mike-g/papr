@@ -162,12 +162,16 @@ describe('the page column is a real page (CMP-22)', () => {
 
 	// DR-012 forbids implying export fidelity. The caption is where that promise
 	// is either kept or broken.
-	it('says out loud that the breaks are approximate', async () => {
+	it('says out loud that the breaks are approximate, and names the exact answer', async () => {
 		mount('print');
 		await tick();
 		const note = screen.getByTestId('page-breaks-note').textContent ?? '';
 		expect(note).toContain('Approximate');
+		expect(note).toContain('≈');
+		// Naming the other surface is the point: whichever page-shaped view you
+		// are on, the route to the real answer is on screen.
 		expect(note).toContain('Preview export');
+		expect(note).toContain('PDF');
 	});
 });
 
@@ -278,11 +282,18 @@ describe('break overlay tracks the content (CMP-22)', () => {
 		);
 	});
 
-	it('names the page that begins below each rule', async () => {
+	// A bare "Page 2" is an authoritative claim, and a measured break cannot back
+	// one. The `≈` travels with the claim because the caption explaining it is at
+	// the top of the column and the writer is somewhere near page four.
+	it('names the page below each rule, and marks the claim approximate', async () => {
 		mount('print');
 		await growTo(USABLE * 2.5);
 		const labels = [...marks()!.querySelectorAll('.num')].map((n) => n.textContent?.trim());
-		expect(labels).toEqual(['Page 2', 'Page 3']);
+		expect(labels).toEqual(['≈ Page 2', '≈ Page 3']);
+		// …and the mark itself says what the glyph means, for anyone who hovers.
+		const title = marks()!.querySelector('.mark')!.getAttribute('title') ?? '';
+		expect(title).toContain('Approximate');
+		expect(title).toContain('Preview export');
 	});
 
 	// A taller page holds more, so the same text breaks less often. The interval

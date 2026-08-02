@@ -111,7 +111,12 @@
 	data-pages={pages}
 >
 	<div class="caption">
-		<span class="badge" data-testid="preview-readonly">Exact export preview — read-only</span>
+		<!-- Both halves of the contract, because both are load-bearing: you cannot
+		     type here, and THIS is the surface the PDF agrees with. The mirror of
+		     the page column's caption, which says approximate and points here. -->
+		<span class="badge" data-testid="preview-readonly">
+			Exact export preview — read-only · <strong>matches your exported PDF</strong>
+		</span>
 		{#if phase === 'ready'}
 			<span class="count" data-testid="preview-page-count">
 				{pages}
@@ -183,6 +188,10 @@
 	.badge {
 		color: var(--text-soft);
 		font-size: var(--fs-200);
+	}
+	.badge strong {
+		color: var(--text);
+		font-weight: 500;
 	}
 	.count {
 		margin-right: auto;

@@ -315,6 +315,7 @@ test('FR-035: the break overlay says it is approximate and never blocks a click'
 	// DR-012: the UI must not imply export fidelity.
 	await expect(page.getByTestId('page-breaks-note')).toContainText('Approximate');
 	await expect(page.getByTestId('page-breaks-note')).toContainText('Preview export');
+	await expect(page.getByTestId('page-breaks-note')).toContainText('PDF');
 
 	// A click near a break rule must reach the text and place a caret, not land
 	// on the overlay — the failure mode an editable page layout cannot have.
@@ -325,6 +326,52 @@ test('FR-035: the break overlay says it is approximate and never blocks a click'
 	const box = (await rule.boundingBox())!;
 	await page.mouse.click(box.x + box.width / 2, box.y + 4);
 	await expect(page.getByTestId('doc-editor')).toBeFocused();
+});
+
+test('FR-035: the two page surfaces are told apart by fidelity, without hovering', async ({
+	page
+}) => {
+	await createNote(page);
+	await injectParagraphs(page, 120);
+	await page.reload();
+	await expect(page.getByTestId('doc-editor')).toContainText('Paragraph 1 ');
+
+	// Before either is opened, the TOOLBAR already separates them: the segment
+	// you write on is marked approximate in its own label, not only on hover.
+	await expect(page.getByTestId('segment-print')).toContainText('≈');
+	await expect(page.getByTestId('segment-continuous')).not.toContainText('≈');
+	expect((await page.getByTestId('segment-print').getAttribute('title'))!.toLowerCase()).toContain(
+		'approximate'
+	);
+	expect((await page.getByTestId('preview-export').getAttribute('title'))!.toLowerCase()).toContain(
+		'exact'
+	);
+
+	await toPrintLayout(page);
+	const caption = page.getByTestId('page-breaks-note');
+	await expect(caption).toBeInViewport();
+
+	// The AC that a non-sticky caption fails: scroll deep into the document —
+	// where a writer actually reads a page number — and BOTH labels still hold.
+	await page.getByTestId('editor-scroll').evaluate((el) => el.scrollTo(0, el.scrollHeight));
+	await expect(caption).toBeInViewport();
+	await expect(caption).toContainText('Approximate');
+
+	// …and the mark itself carries the qualifier, so a page number is never a
+	// bare authoritative claim.
+	const visibleMark = page.locator('[data-testid="page-breaks"] .num').last();
+	await expect(visibleMark).toContainText('≈ Page');
+
+	// The exact surface claims precisely what the page column disclaims.
+	await openExactPreview(page);
+	const badge = page.getByTestId('preview-readonly');
+	await expect(badge).toContainText('Exact');
+	await expect(badge).toContainText('read-only');
+	await expect(badge).toContainText('PDF');
+	await expect(badge).not.toContainText('≈');
+	// No approximate-break furniture leaks into the exact view.
+	await expect(page.getByTestId('page-breaks-note')).toBeHidden();
+	await expect(page.getByTestId('page-breaks')).toBeHidden();
 });
 
 // ——— INT-11: the exact preview keeps the paged.js work ———
