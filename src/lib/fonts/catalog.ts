@@ -131,6 +131,9 @@ function system(id: string, name: string, stack: string): FontEntry {
 const SYSTEM: FontEntry[] = [
 	system('system-ui', 'System UI', 'system-ui, sans-serif'),
 	system('arial', 'Arial', "Arial, Helvetica, 'Helvetica Neue', sans-serif"),
+	// Proprietary (Monotype) — can never be bundled; real Helvetica on macOS/iOS,
+	// the metric-compatible Arial elsewhere.
+	system('helvetica', 'Helvetica', "Helvetica, 'Helvetica Neue', Arial, sans-serif"),
 	system('helvetica-times', 'Times New Roman', "'Times New Roman', Times, serif"),
 	system('georgia', 'Georgia', "Georgia, 'Times New Roman', serif"),
 	system('courier-new', 'Courier New', "'Courier New', Courier, monospace"),

@@ -29,7 +29,7 @@ family is self-hosted via `@fontsource` / `@fontsource-variable` (packaging MIT)
 families were verified available under OFL-1.1 on the npm registry; **none were dropped**.
 Variable fonts are used where available to minimise weight count.
 
-- **System (referenced):** System UI, Arial/Helvetica, Times New Roman, Georgia, Courier New, Verdana, Trebuchet MS, Garamond.
+- **System (referenced):** System UI, Arial, Helvetica, Times New Roman, Georgia, Courier New, Verdana, Trebuchet MS, Garamond.
 - **Sans (OFL-1.1):** Inter, Roboto, Open Sans, Lato, Montserrat, Source Sans 3, Nunito, Raleway, Work Sans, Poppins, Rubik, DM Sans, Karla, Public Sans, Fira Sans, PT Sans, Noto Sans.
 - **Serif (OFL-1.1):** Merriweather, Lora, PT Serif, Source Serif 4, Playfair Display, Libre Baskerville, Crimson Pro, EB Garamond, Bitter, Cormorant Garamond, Spectral, Noto Serif.
 - **Mono (OFL-1.1):** JetBrains Mono, Fira Code, Source Code Pro, IBM Plex Mono, Inconsolata, Space Mono, Roboto Mono.

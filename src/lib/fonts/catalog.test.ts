@@ -66,6 +66,10 @@ describe('font catalog integrity (FR-034/FR-121)', () => {
 		expect(resolveFontStack('inter')).toContain("'Inter Variable'");
 		expect(resolveFontStack('lato')).toContain("'Lato'");
 		expect(resolveFontStack('georgia')).toContain('Georgia');
+		// Helvetica is proprietary → a system reference (never bundled), falling
+		// back to the metric-compatible Arial where it isn't installed.
+		expect(fontById('helvetica')).toMatchObject({ name: 'Helvetica', source: 'system' });
+		expect(resolveFontStack('helvetica')).toMatch(/^Helvetica, .*Arial, sans-serif$/);
 		expect(resolveFontStack('does-not-exist')).toBeNull();
 		expect(resolveFontStack(null)).toBeNull();
 	});
