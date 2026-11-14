@@ -55,4 +55,27 @@ describe('CMP-19 FontPicker (FR-034/FR-121)', () => {
 		await fireEvent.keyDown(search, { key: 'Enter' });
 		expect(onSelect).toHaveBeenCalledWith('jetbrains-mono');
 	});
+
+	it('keyboard: searching then Enter picks the match, never falls through to Default', async () => {
+		const onSelect = vi.fn();
+		// Opening on Roboto parks the highlight deep in the list; filtering down to
+		// one font used to leave it pointing past the end, so Enter reported null
+		// (Default) and cleared the very font being searched for.
+		render(FontPicker, { props: { value: 'roboto', onSelect } });
+		await fireEvent.click(screen.getByTestId('font-picker'));
+		const search = screen.getByTestId('font-search');
+		await fireEvent.input(search, { target: { value: 'lora' } });
+		expect(screen.getByTestId('font-option-lora').classList.contains('active')).toBe(true);
+		await fireEvent.keyDown(search, { key: 'Enter' });
+		expect(onSelect).toHaveBeenCalledExactlyOnceWith('lora');
+	});
+
+	it('keyboard: clearing the search puts the highlight back on the current font', async () => {
+		render(FontPicker, { props: { value: 'roboto', onSelect: vi.fn() } });
+		await fireEvent.click(screen.getByTestId('font-picker'));
+		const search = screen.getByTestId('font-search');
+		await fireEvent.input(search, { target: { value: 'lora' } });
+		await fireEvent.input(search, { target: { value: '' } });
+		expect(screen.getByTestId('font-option-roboto').classList.contains('active')).toBe(true);
+	});
 });

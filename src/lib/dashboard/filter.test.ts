@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterProjects } from './filter';
+import { filterProjects, pruneActiveTags } from './filter';
 import type { FolderId, ProjectId, ProjectRecord } from '$lib/shared/types';
 
 function project(partial: Partial<ProjectRecord> & { name: string }): ProjectRecord {
@@ -53,5 +53,19 @@ describe('filterProjects (FR-002)', () => {
 	it('ANDs folder, tags and search together', () => {
 		const out = filterProjects(all, { folderId: fA, tags: ['writing'], query: 'th' });
 		expect(out.map((p) => p.name)).toEqual(['Thesis']);
+	});
+});
+
+describe('pruneActiveTags (FR-002)', () => {
+	it('drops a tag filter no project carries any more', () => {
+		// "phd" lived only on Thesis; once Thesis is gone its chip is gone too,
+		// and a filter left on it would hide everything with no way to clear it.
+		expect(pruneActiveTags(['writing', 'phd'], [journal, recipes])).toEqual(['writing']);
+		expect(pruneActiveTags(['phd'], [])).toEqual([]);
+	});
+
+	it('returns the same array when every tag is still live', () => {
+		const active = ['writing', 'home'];
+		expect(pruneActiveTags(active, all)).toBe(active);
 	});
 });

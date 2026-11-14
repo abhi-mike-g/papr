@@ -49,6 +49,15 @@
 		if (value) void loadFont(value); // show the current face
 	}
 
+	function onQueryInput(event: Event & { currentTarget: HTMLInputElement }) {
+		query = event.currentTarget.value;
+		// Re-aim the highlight on every keystroke. Left alone it keeps its old
+		// index, which after filtering usually points past the end of the list —
+		// and Enter would then fall through to Default, clearing the font the
+		// writer was searching for. Searching highlights the first match.
+		const selected = flat.indexOf(value ?? null);
+		activeIndex = q !== '' && flat.length > 1 ? 1 : Math.max(selected, 0);
+	}
 	function pick(id: string | null) {
 		onSelect(id);
 		open = false;
@@ -139,7 +148,8 @@
 				placeholder="Search fonts…"
 				aria-label="Search fonts"
 				data-testid="font-search"
-				bind:value={query}
+				value={query}
+				oninput={onQueryInput}
 				onkeydown={onKey}
 			/>
 			<div class="list" role="listbox" aria-label={label} bind:this={listEl}>

@@ -17,13 +17,18 @@ function apply(theme: Theme) {
 /** Load the persisted theme once at app start. */
 export async function initTheme(): Promise<void> {
 	if (themeState.ready) return;
-	apply(await getSetting<Theme>(SETTING_THEME, 'light'));
+	const stored = await getSetting<Theme>(SETTING_THEME, 'light');
+	// A toggle that raced ahead of this first read wins — don't clobber it
+	// with the value it just replaced (same guard as the vim setting).
+	if (themeState.ready) return;
+	apply(stored);
 	themeState.ready = true;
 }
 
 /** Tokens update immediately (no reload); the choice persists (FR-121 AC). */
 export async function setTheme(theme: Theme): Promise<void> {
 	apply(theme);
+	themeState.ready = true;
 	await setSetting(SETTING_THEME, theme);
 }
 

@@ -16,7 +16,7 @@
 	}
 
 	const SHORTCUTS: { keys: string; action: string }[] = [
-		{ keys: '/', action: 'Open the insert menu (heading, list, math, code, diagram)' },
+		{ keys: '/', action: 'Open the insert menu (code block, math block, diagram)' },
 		{ keys: 'Ctrl / ⌘ B', action: 'Bold' },
 		{ keys: 'Ctrl / ⌘ I', action: 'Italic' },
 		{ keys: 'Ctrl / ⌘ U', action: 'Underline' },

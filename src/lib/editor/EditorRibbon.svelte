@@ -309,12 +309,12 @@
 			active: active.strike,
 			onclick: () => run((c) => c.toggleStrike())
 		})}
-		<label class="rib-color" title="Text colour">
-			<span class="sr-only">Text colour</span>
-			<input type="color" oninput={setColor} {disabled} aria-label="Text colour" />
+		<label class="rib-color" title="Text color">
+			<span class="sr-only">Text color</span>
+			<input type="color" oninput={setColor} {disabled} aria-label="Text color" />
 		</label>
 		{@render btn({
-			label: 'Clear colour',
+			label: 'Clear color',
 			glyph: 'A⊘',
 			onclick: () => run((c) => c.unsetColor())
 		})}
@@ -332,7 +332,7 @@
 			onclick: () => run((c) => c.setTextAlign('left'))
 		})}
 		{@render btn({
-			label: 'Align centre',
+			label: 'Align center',
 			glyph: '↔',
 			toggle: true,
 			active: active.alignCenter,

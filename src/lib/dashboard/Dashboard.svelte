@@ -14,7 +14,7 @@
 	import RenameDialog from './RenameDialog.svelte';
 	import ConfirmDialog from '$lib/shared/ConfirmDialog.svelte';
 	import OrganizeDialog from './OrganizeDialog.svelte';
-	import { filterProjects } from './filter';
+	import { filterProjects, pruneActiveTags } from './filter';
 	import {
 		createProject,
 		deleteProject,
@@ -53,6 +53,7 @@
 
 	async function reload() {
 		[projects, folders] = await Promise.all([listProjects(), listFolders()]);
+		activeTags = pruneActiveTags(activeTags, projects);
 		loading = false;
 	}
 

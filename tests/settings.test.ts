@@ -119,3 +119,21 @@ test('FR-122: the LaTeX cache clear + engine controls are reachable', async ({ p
 	await expect(page.getByTestId('driver-xetex')).toBeVisible();
 	await expect(page.getByTestId('endpoint-input')).toBeVisible();
 });
+
+// Svelte never restores an earlier page's <title> on client navigation, so
+// every route sets its own — the tab used to keep saying "Settings — papr"
+// after going back to the projects.
+test('each route names its own tab — the Settings title does not stick', async ({ page }) => {
+	await openSettings(page);
+	await expect(page).toHaveTitle('Settings — papr');
+
+	await page.getByTestId('settings-back').click();
+	await expect(page.getByTestId('new-project')).toBeVisible();
+	await expect(page).toHaveTitle('papr');
+
+	// A project tab is named for the project it shows.
+	await page.getByTestId('new-project').click();
+	await page.getByTestId('chooser-note').click();
+	await expect(page).toHaveURL(/\/project\//);
+	await expect(page).toHaveTitle('Untitled note — papr');
+});

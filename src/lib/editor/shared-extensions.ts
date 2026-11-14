@@ -28,7 +28,7 @@ export function createBaseExtensions(): Extensions {
 			codeBlock: false,
 			link: { openOnClick: false, autolink: true, HTMLAttributes: { rel: 'noopener noreferrer' } }
 		}),
-		// Text colour + document font family both ride the TextStyle mark.
+		// Text color + document font family both ride the TextStyle mark.
 		TextStyle,
 		Color,
 		// FR-034: per-selection document font (catalog id → stack at render).

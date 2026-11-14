@@ -104,7 +104,8 @@ export function sanitizeHtml(raw: string, fallbackTitle = 'Web source'): ReaderV
 	const out = parsed.implementation.createHTMLDocument('');
 	const root = out.createElement('div');
 	for (const node of sanitizeNode(parsed.body, out)) root.appendChild(node);
-	// Collapse pathological empty results to a readable notice instead of blank.
+	// May be empty (a page that was all script/media) — the viewer shows that
+	// as a blank reader view; nothing unsafe is ever kept to fill it.
 	const html = root.innerHTML.trim();
 	return { title, html };
 }

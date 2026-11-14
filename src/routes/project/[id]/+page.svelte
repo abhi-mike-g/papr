@@ -13,6 +13,23 @@
 	import type { ProjectId } from '$lib/shared/types';
 
 	const projectId = $derived(page.params.id as ProjectId);
+	// One read feeds both the mode dispatch below and the tab title.
+	const projectLoad = $derived(getProject(projectId));
+
+	// The tab names the open project. Reset first, then fill in when the read
+	// lands — guarded so a slow read cannot rename the tab after a switch.
+	let title = $state('papr');
+	$effect(() => {
+		const load = projectLoad;
+		let stale = false;
+		title = 'papr';
+		void load.then((project) => {
+			if (!stale && project) title = `${project.name} — papr`;
+		});
+		return () => {
+			stale = true;
+		};
+	});
 
 	// Opportunistic diagram-orphan GC on project open (FR-044 debt); a global,
 	// undo-safe sweep — cheap at this cadence, writes no tracked state.
@@ -22,7 +39,11 @@
 	});
 </script>
 
-{#await getProject(projectId)}
+<svelte:head>
+	<title>{title}</title>
+</svelte:head>
+
+{#await projectLoad}
 	<WorkspaceShell title="loading…">
 		{#snippet main()}
 			<div class="p-6" style="color: var(--text-soft);">Loading project…</div>

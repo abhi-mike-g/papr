@@ -1,8 +1,8 @@
 <script lang="ts">
 	// CMP-06 Status bar — mono metadata (machine/data) + the durability
 	// indicator reflecting the ACTUAL persistence grant reported by the
-	// persistence layer (FR-111/113). Word count + cursor are placeholders
-	// until the editor lands (FR-033, Phase 2).
+	// persistence layer (FR-111/113). Word count + cursor come from the
+	// active editor (FR-033) and show a dash where no editor is mounted.
 	import { getDurabilityState } from './durability.svelte';
 
 	let {
