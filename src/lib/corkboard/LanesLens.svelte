@@ -62,6 +62,23 @@
 		else syncFromCards();
 	}
 
+	// Enter opens / Space selects a focused card, as in the other lenses. Claimed
+	// in the CAPTURE phase because svelte-dnd-action binds those same keys on
+	// every lane item ("start a keyboard drag") and stops the event there —
+	// before the card's own key handler can run. The ‹ › movers are this lens's
+	// keyboard way to change lanes, so nothing is lost. Only the CARD counts: a
+	// control inside it (status chip, the movers) keeps its own keys (NFR-04).
+	function onCardKey(event: KeyboardEvent) {
+		if (event.key !== 'Enter' && event.key !== ' ') return;
+		const card = event.target;
+		if (!(card instanceof HTMLElement) || card.getAttribute('role') !== 'button') return;
+		const id = card.dataset.docId as DocumentId | undefined;
+		if (!id) return;
+		event.preventDefault();
+		event.stopPropagation();
+		if (event.key === 'Enter') onOpen(id);
+		else onSelect(id);
+	}
 	function move(doc: DocumentRecord, delta: -1 | 1) {
 		const index = STATUS_ORDER.indexOf(doc.status) + delta;
 		if (index < 0 || index >= STATUS_ORDER.length) return;
@@ -103,7 +120,7 @@
 	</button>
 {/snippet}
 
-<div class="lanes" data-testid="lens-lanes">
+<div class="lanes" data-testid="lens-lanes" onkeydowncapture={onCardKey}>
 	{#each STATUS_ORDER as status (status)}
 		<section
 			class="lane"

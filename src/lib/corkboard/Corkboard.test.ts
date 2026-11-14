@@ -114,4 +114,34 @@ describe('Corkboard (FR-070, INT-05)', () => {
 		await fireEvent.click(screen.getByTestId('corkboard-add'));
 		expect(onAdd).toHaveBeenCalled();
 	});
+
+	it('lanes: Enter opens and Space selects a focused card; the movers keep their own keys', async () => {
+		const handlers = {
+			onSelect: vi.fn(),
+			onOpen: vi.fn(),
+			onCycleStatus: vi.fn(),
+			onSetStatus: vi.fn(),
+			onSetPosition: vi.fn(),
+			onAdd: vi.fn()
+		};
+		render(Corkboard, { props: { docs, labels: [], activeId: null, ...handlers } });
+		await fireEvent.click(screen.getByTestId('segment-lanes'));
+		// Every lane item is a svelte-dnd-action draggable, which binds Enter/Space
+		// itself and stops the event — the card's keys used to be dead in this
+		// lens (Enter started a keyboard drag instead of opening the document).
+		const card = screen.getAllByTestId('corkboard-card')[0]!;
+		await fireEvent.keyDown(card, { key: 'Enter' });
+		expect(handlers.onOpen).toHaveBeenCalledExactlyOnceWith('a');
+		await fireEvent.keyDown(card, { key: ' ' });
+		expect(handlers.onSelect).toHaveBeenCalledExactlyOnceWith('a');
+
+		// A mover inside the card: its Enter is its own (the button's click).
+		handlers.onOpen.mockClear();
+		const next = screen.getAllByTestId('lane-move-next')[0]!;
+		const allowed = await fireEvent.keyDown(next, { key: 'Enter' });
+		expect(allowed).toBe(true); // nobody called preventDefault()
+		expect(handlers.onOpen).not.toHaveBeenCalled();
+		await fireEvent.click(next);
+		expect(handlers.onSetStatus).toHaveBeenCalledExactlyOnceWith('a', 'drafting');
+	});
 });

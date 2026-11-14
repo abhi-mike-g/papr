@@ -42,6 +42,11 @@
 	};
 
 	function onKeydown(event: KeyboardEvent) {
+		// Keys pressed on a control INSIDE the card (status chip, lane ‹ › movers)
+		// bubble up here. Handling them would open the document — and cancel the
+		// button's own activation — instead of moving the card, which breaks the
+		// lanes' keyboard alternative to drag (NFR-04).
+		if (event.target !== event.currentTarget) return;
 		if (event.key === 'Enter') {
 			event.preventDefault();
 			onOpen(doc.id);

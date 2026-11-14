@@ -97,4 +97,20 @@ describe('CorkboardCard (CMP-08)', () => {
 		expect(handlers.onCycleStatus).toHaveBeenCalledWith('doc-1', 'drafting');
 		expect(handlers.onSelect).not.toHaveBeenCalled();
 	});
+
+	it('keys on a control inside the card stay with that control (NFR-04)', async () => {
+		const handlers = renderCard();
+		const chip = screen.getByTestId('status-chip');
+		// Enter/Space on the focused chip must reach the chip: the card claiming
+		// them would open/select the document and cancel the chip's activation.
+		const enter = await fireEvent.keyDown(chip, { key: 'Enter' });
+		const space = await fireEvent.keyDown(chip, { key: ' ' });
+		expect(handlers.onOpen).not.toHaveBeenCalled();
+		expect(handlers.onSelect).not.toHaveBeenCalled();
+		// fireEvent returns false when a handler called preventDefault().
+		expect([enter, space]).toEqual([true, true]);
+		// The card's own keys still work.
+		await fireEvent.keyDown(screen.getByTestId('corkboard-card'), { key: 'Enter' });
+		expect(handlers.onOpen).toHaveBeenCalledExactlyOnceWith('doc-1');
+	});
 });

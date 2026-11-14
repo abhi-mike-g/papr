@@ -176,12 +176,7 @@
 				if (row.node.children.length > 0 && expandedSet.has(id)) collapsed.add(id);
 				else focusRow(row.parentId);
 				break;
-			case 'Enter':
-			case ' ':
-				event.preventDefault();
-				focusedId = id;
-				onSelect(id);
-				break;
+			// Enter/Space are NOT handled here — see onActivate (capture phase).
 			case 'F2':
 				event.preventDefault();
 				renamingId = id;
@@ -193,6 +188,25 @@
 		}
 	}
 
+	// Enter/Space select the focused row. Claimed in the CAPTURE phase because
+	// svelte-dnd-action binds those same keys on every draggable row ("start a
+	// keyboard drag") and stops the event there — a bubbling handler never sees
+	// them, which left rows impossible to open from the keyboard. This tree's
+	// drag alternative is Ctrl+arrows (above), so nothing is lost. Only a ROW
+	// counts: a control inside one (the tabbable status chip) keeps its own
+	// Enter/Space, so status can still be cycled from the keyboard (NFR-04).
+	function onActivate(event: KeyboardEvent) {
+		if (event.key !== 'Enter' && event.key !== ' ') return;
+		if (renamingId || event.ctrlKey || event.metaKey || event.altKey) return;
+		const row = event.target;
+		if (!(row instanceof HTMLElement) || row.getAttribute('role') !== 'treeitem') return;
+		const id = row.dataset.rowId as DocumentId | undefined;
+		if (!id) return;
+		event.preventDefault();
+		event.stopPropagation();
+		focusedId = id;
+		onSelect(id);
+	}
 	function onMenuSelect(action: TreeMenuAction) {
 		const id = menu?.id;
 		menu = null;
@@ -230,6 +244,7 @@
 		aria-label="Binder"
 		tabindex="-1"
 		onkeydown={onKeydown}
+		onkeydowncapture={onActivate}
 	>
 		<BinderLevel {nodes} parentId={null} depth={0} />
 	</div>

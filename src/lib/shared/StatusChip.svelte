@@ -28,7 +28,9 @@
 	disabled={!onCycle}
 	data-status={status}
 	data-testid="status-chip"
-	aria-label={`Status: ${meta.label}. Click to set ${STATUS_META[nextStatus(status)].label}.`}
+	aria-label={onCycle
+		? `Status: ${meta.label}. Click to set ${STATUS_META[nextStatus(status)].label}.`
+		: `Status: ${meta.label}`}
 	title={onCycle ? `Status: ${meta.label} — click to cycle` : `Status: ${meta.label}`}
 	onclick={(event) => {
 		// Cycling must not also trigger the row/card the chip sits in (INT-04).

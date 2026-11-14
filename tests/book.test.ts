@@ -104,6 +104,30 @@ test('FR-024: keyboard alternative reorders too (NFR-04)', async ({ page }) => {
 	await expect(titles.nth(1)).toHaveText('Chapter 1');
 });
 
+test('FR-024: Enter opens the focused binder row; the chip keeps its own Enter (NFR-04)', async ({
+	page
+}) => {
+	await createBook(page);
+	await page.getByTestId('binder-add-root').click();
+	await expect(page.getByTestId('binder-row')).toHaveCount(2);
+	// The new chapter is active; go back to Chapter 1 with the keyboard alone.
+	await expect(rowByTitle(page, 'New chapter')).toHaveAttribute('aria-selected', 'true');
+	await rowByTitle(page, 'Chapter 1').focus();
+	await page.keyboard.press('Enter');
+	// The drag library binds Enter on every row and used to swallow it — the
+	// row started a keyboard drag instead of opening its document.
+	await expect(rowByTitle(page, 'Chapter 1')).toHaveAttribute('aria-selected', 'true');
+	await expect(page.getByTestId('inspector')).toContainText('Chapter 1');
+
+	// Enter on the row's status chip cycles the status; it must not be claimed
+	// by the row (which would re-select and cancel the chip's activation).
+	const chip = rowByTitle(page, 'New chapter').getByTestId('status-chip');
+	await chip.focus();
+	await page.keyboard.press('Enter');
+	await expect(chip).toHaveAttribute('data-status', 'drafting');
+	await expect(rowByTitle(page, 'Chapter 1')).toHaveAttribute('aria-selected', 'true');
+});
+
 test('FR-025: status cycles from binder chip, reflects in inspector, persists', async ({
 	page
 }) => {
