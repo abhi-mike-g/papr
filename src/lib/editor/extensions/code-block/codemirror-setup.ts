@@ -150,6 +150,7 @@ export function createCodeEditor(options: CodeEditorOptions): CodeEditorHandle {
 	});
 
 	let langSeq = 0;
+	let vimSeq = 0;
 	let vimLoaded: Extension | null = null;
 
 	return {
@@ -162,9 +163,13 @@ export function createCodeEditor(options: CodeEditorOptions): CodeEditorHandle {
 			view.dispatch({ effects: language.reconfigure(ext) });
 		},
 		async setVim(enabled: boolean) {
+			const seq = ++vimSeq;
 			if (enabled && !vimLoaded) {
 				vimLoaded = (await import('@replit/codemirror-vim')).vim();
 			}
+			// A newer toggle won while the binding loaded — drop this one, or
+			// "on then off" would end with vim on.
+			if (seq !== vimSeq) return;
 			view.dispatch({ effects: vim.reconfigure(enabled && vimLoaded ? vimLoaded : []) });
 		},
 		setReadOnly(value: boolean) {

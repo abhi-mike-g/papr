@@ -117,4 +117,39 @@ describe('typst engine conformance (FR-051/052, DR-005)', () => {
 		engine.dispose();
 		expect(mocks.instances[0].terminated).toBe(true);
 	});
+
+	/** A worker that never answers — only a crash or dispose can end the wait. */
+	function silentEngine() {
+		const engine = createTypstEngine();
+		const worker = mocks.instances[0] as unknown as {
+			postMessage: (request: unknown) => void;
+			onerror: (() => void) | null;
+		};
+		worker.postMessage = () => {};
+		return { engine, worker };
+	}
+
+	it('a worker crash fails the waiting compile readably instead of hanging it', async () => {
+		const { engine, worker } = silentEngine();
+		const compile = engine.compile('/main.typ', new Map([['/main.typ', 'x']]));
+		worker.onerror?.();
+		const out = await compile;
+		expect(out.ok).toBe(false);
+		expect(out.diagnostics).toEqual([
+			{ severity: 'error', message: expect.stringContaining('stopped unexpectedly') }
+		]);
+	});
+
+	it('dispose settles a compile still in flight (no caller left waiting forever)', async () => {
+		const { engine } = silentEngine();
+		const compile = engine.compile('/main.typ', new Map([['/main.typ', 'x']]), 'pdf');
+		engine.dispose();
+		// Deliberate, so no diagnostic — just a failed compile the caller can drop.
+		await expect(compile).resolves.toEqual({
+			ok: false,
+			svg: undefined,
+			pdf: undefined,
+			diagnostics: []
+		});
+	});
 });

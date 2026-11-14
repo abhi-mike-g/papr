@@ -26,6 +26,7 @@
 	import WorkspaceShell from '$lib/workspace/WorkspaceShell.svelte';
 	import { createDebouncedSaver } from '$lib/editor/debounced-saver';
 	import type { CodeEditorHandle } from '$lib/editor/extensions/code-block/codemirror-setup';
+	import { getVimState } from '$lib/editor/extensions/code-block/vim-setting.svelte';
 	import {
 		createDocument,
 		deleteDocument,
@@ -62,6 +63,9 @@
 	let editorHost = $state<HTMLDivElement | null>(null);
 	let cm: CodeEditorHandle | null = null;
 	let cmSeq = 0;
+	// The shared vim setting (FR-061/122) — Settings promises it for "code
+	// blocks and the typeset editor"; this is the typeset half.
+	const vim = getVimState();
 
 	const contentSaver = createDebouncedSaver<{ id: DocumentId; source: string }>(({ id, source }) =>
 		saveContent(id, source)
@@ -219,7 +223,14 @@
 				}
 			});
 			void cm.setLanguage(language);
+			void cm.setVim(vim.enabled);
 		})();
+	});
+	// …and follow the setting while the editor is open. `cm` is a plain handle,
+	// so this re-runs on the setting alone; a fresh editor applies it above.
+	$effect(() => {
+		const enabled = vim.enabled;
+		void cm?.setVim(enabled);
 	});
 
 	// ——— file ops (FR-050 tree; all writes through document-repo) ———
@@ -275,6 +286,12 @@
 		if (entry) await selectFile(entry.id);
 	}
 
+	/** FR-112 backup — flush first: it reads storage, and the last half-second
+	 *  of typing still lives only in the debounced saver. */
+	async function backup() {
+		await contentSaver.flush();
+		await runProjectBackup(project);
+	}
 	// ——— PDF export (FR-053/055): native engine PDF, selectable text ———
 	async function downloadPdf() {
 		if (!engine || exporting) return;
@@ -354,7 +371,7 @@
 			</button>
 			<!-- PDF stays the one-click primary (native engine output); the menu
 			     adds the FR-112 backup. -->
-			<ExportMenu items={TYPESET_EXPORT_ITEMS} onPick={() => runProjectBackup(project)} />
+			<ExportMenu items={TYPESET_EXPORT_ITEMS} onPick={backup} />
 		</div>
 	{/snippet}
 	{#snippet main()}

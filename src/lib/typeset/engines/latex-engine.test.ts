@@ -177,4 +177,25 @@ describe('createLatexEngine (CompilerEngine conformance)', () => {
 		);
 		expect(statuses).toEqual([]);
 	});
+
+	it('a worker crash fails the waiting compile readably instead of hanging it', async () => {
+		const engine = createLatexEngine();
+		const compile = engine.compile('/main.tex', new Map([['/main.tex', 'x']]));
+		const worker = lastWorker() as unknown as { posted: unknown[]; onerror: (() => void) | null };
+		await vi.waitFor(() => expect(worker.posted).toHaveLength(1));
+		worker.onerror?.();
+		const out = await compile;
+		expect(out.ok).toBe(false);
+		expect(out.diagnostics).toEqual([
+			{ severity: 'error', message: expect.stringContaining('stopped unexpectedly') }
+		]);
+	});
+
+	it('dispose settles a compile still in flight (no caller left waiting forever)', async () => {
+		const engine = createLatexEngine();
+		const compile = engine.compile('/main.tex', new Map([['/main.tex', 'x']]));
+		await vi.waitFor(() => expect(lastWorker().posted).toHaveLength(1));
+		engine.dispose();
+		await expect(compile).resolves.toEqual({ ok: false, pdf: undefined, diagnostics: [] });
+	});
 });

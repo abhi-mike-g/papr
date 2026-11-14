@@ -57,6 +57,20 @@ function runTask(task: ExportTask, transfer: Transferable[] = []): Promise<Expor
 			if (result.ok) entry.resolve(result);
 			else entry.reject(new Error(result.error));
 		};
+		// A worker that fails to load or crashes answers nothing: fail whatever
+		// is waiting (the Export menu would sit on "Exporting…" forever) and
+		// drop the dead worker so the next export starts a fresh one.
+		const onCrash = () => {
+			const waiting = [...pending.values()];
+			pending.clear();
+			worker?.terminate();
+			worker = null;
+			for (const entry of waiting) {
+				entry.reject(new Error('the export worker stopped unexpectedly'));
+			}
+		};
+		worker.onerror = onCrash;
+		worker.onmessageerror = onCrash;
 	}
 	const id = nextId++;
 	return new Promise((resolve, reject) => {
@@ -228,6 +242,10 @@ export const assetZipPath = (id: string) => `blobs/assets/${id}`;
 
 /** Everything the project owns, read through the repositories. */
 export async function gatherProjectArchive(project: ProjectRecord): Promise<ProjectArchive> {
+	// The record AS STORED, not the caller's copy: a workspace keeps the project
+	// it mounted with, and labels, page setup or the typeset engine may all have
+	// changed since — a backup of that stale copy would restore the old ones.
+	const stored = (await db.projects.get(project.id)) ?? project;
 	const documents = await listDocumentsByProject(project.id);
 	const snapshots = (await Promise.all(documents.map((d) => listSnapshots(d.id)))).flat();
 	const assets = await listAssetsByProject(project.id);
@@ -263,7 +281,7 @@ export async function gatherProjectArchive(project: ProjectRecord): Promise<Proj
 			format: ARCHIVE_FORMAT,
 			schemaVersion: ARCHIVE_SCHEMA_VERSION,
 			exportedAt: Date.now(),
-			project
+			project: stored
 		},
 		documents,
 		snapshots,

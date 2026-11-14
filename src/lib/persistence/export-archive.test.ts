@@ -27,6 +27,7 @@ import {
 	assetZipPath,
 	buildArchiveEntries,
 	collectEmbedIds,
+	gatherProjectArchive,
 	importProjectZip,
 	parseArchive,
 	remapArchive,
@@ -235,5 +236,29 @@ describe('importProjectZip (real zip → restored project)', () => {
 		expect(secondId).not.toBe(newId);
 		expect(await db.projects.count()).toBe(2);
 		expect(await db.documents.count()).toBe(4);
+	});
+});
+
+describe('gatherProjectArchive (FR-112 — the backup is the STORED project)', () => {
+	it("archives the stored record, not the caller's stale copy", async () => {
+		// What a workspace holds: the project as it was when the route mounted.
+		const mounted = sampleArchive().manifest.project;
+		// Since then: the engine chip switched it to LaTeX and a label was added.
+		await db.projects.add({
+			...mounted,
+			type: 'latex',
+			metadata: { labels: [{ id: 'l1', name: 'POV', color: 'marker' }] }
+		});
+
+		const archive = await gatherProjectArchive(mounted);
+
+		// A backup of the stale copy would restore the old engine and no labels.
+		expect(archive.manifest.project.type).toBe('latex');
+		expect(archive.manifest.project.metadata['labels']).toHaveLength(1);
+	});
+
+	it('falls back to the given record when the project is not stored', async () => {
+		const project = sampleArchive().manifest.project;
+		expect((await gatherProjectArchive(project)).manifest.project).toEqual(project);
 	});
 });

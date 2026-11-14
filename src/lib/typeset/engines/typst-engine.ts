@@ -41,6 +41,28 @@ export function createTypstEngine(options: EngineFactoryOptions = {}): CompilerE
 		resolve?.(data);
 	};
 
+	// A worker that crashes, fails to load, or is terminated answers nothing —
+	// settle whatever is waiting, or the caller hangs (a PDF export would sit on
+	// "Exporting…" forever). `compile` never rejects, so this resolves as a
+	// failed compile: with a readable diagnostic for a crash, silently for a
+	// deliberate dispose.
+	function settlePending(message?: string) {
+		const waiting = [...pending];
+		pending.clear();
+		for (const [id, resolve] of waiting) {
+			resolve({
+				kind: 'result',
+				id,
+				ok: false,
+				diagnostics: message ? [{ severity: 'error', message }] : []
+			});
+		}
+	}
+	const onCrash = () =>
+		settlePending('The Typst engine stopped unexpectedly. Reload to try again.');
+	worker.onerror = onCrash;
+	worker.onmessageerror = onCrash;
+
 	return {
 		id: 'typst',
 		async compile(
@@ -64,7 +86,7 @@ export function createTypstEngine(options: EngineFactoryOptions = {}): CompilerE
 		},
 		dispose() {
 			worker.terminate();
-			pending.clear();
+			settlePending();
 		}
 	};
 }
