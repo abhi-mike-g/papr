@@ -70,6 +70,10 @@
 			content,
 			title,
 			setup: pageSetup,
+			// The /print route leads the PDF with the document title. So must this
+			// — the heading takes real room on page one, and a preview paginated
+			// without it puts every later break somewhere the PDF does not.
+			includeTitle: true,
 			onPhase: (next) => (phase = next)
 		});
 		pages = result.pages;

@@ -194,4 +194,14 @@ describe('error state (CMP-23)', () => {
 		const [options] = renderPagedDocument.mock.calls.at(-1)!;
 		expect((options as { content: PmDocJson }).content).toEqual({ type: 'doc', content: [] });
 	});
+
+	// "Matches your exported PDF" is only true if both consumers hand the
+	// pipeline the same inputs. The /print route leads with the document title;
+	// a preview without it breaks every page in a different place.
+	it('paginates with the document title, exactly as the PDF route does', async () => {
+		mount();
+		await waitFor(() => expect(root().getAttribute('data-preview-state')).toBe('ready'));
+		const [options] = renderPagedDocument.mock.calls.at(-1)!;
+		expect((options as { includeTitle?: boolean }).includeTitle).toBe(true);
+	});
 });

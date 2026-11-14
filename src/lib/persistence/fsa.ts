@@ -12,6 +12,9 @@ interface OpenFilePicker {
 	(options: { types?: FilePickerAccept[]; multiple?: boolean }): Promise<FileSystemFileHandle[]>;
 }
 
+/** How long a fallback download's blob URL stays alive after the click. */
+export const DOWNLOAD_REVOKE_DELAY_MS = 40_000;
+
 function pickers(): { save?: SaveFilePicker; open?: OpenFilePicker } {
 	if (typeof window === 'undefined') return {};
 	const w = window as unknown as {
@@ -47,14 +50,15 @@ export async function saveFileToDisk(
 		}
 	}
 	const url = URL.createObjectURL(blob);
-	try {
-		const a = document.createElement('a');
-		a.href = url;
-		a.download = suggestedName;
-		a.click();
-	} finally {
-		URL.revokeObjectURL(url);
-	}
+	const a = document.createElement('a');
+	a.href = url;
+	a.download = suggestedName;
+	a.click();
+	// Revoke LATER, not now: a.click() only queues the download, and Firefox and
+	// Safari — the browsers that take this fallback, having no file picker —
+	// can still be reading the blob URL after it returns. Revoking in the same
+	// tick cancels the save there.
+	setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_REVOKE_DELAY_MS);
 	return 'download';
 }
 

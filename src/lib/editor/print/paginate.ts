@@ -20,9 +20,10 @@ export interface PagedRenderOptions {
 	title: string;
 	setup: PageSetup;
 	/**
-	 * Lead the pages with the document title. The export route does (a printed
-	 * document needs its title); the in-app view does not (the workspace header
-	 * already shows it).
+	 * Lead the pages with the document title, as a printed document needs. The
+	 * heading occupies real space on page one, so the `/print` export route and
+	 * the exact export preview (CMP-23) must pass the SAME value — the preview
+	 * promises the PDF's page breaks, and a title on one side only moves them.
 	 */
 	includeTitle?: boolean;
 	onPhase?: (phase: PaginatePhase) => void;

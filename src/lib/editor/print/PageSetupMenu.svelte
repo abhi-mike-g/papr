@@ -40,8 +40,14 @@
 	function setOrientation(orientation: PageOrientation) {
 		onChange({ ...setup, orientation });
 	}
-	function setMargin(edge: (typeof MARGIN_EDGES)[number], value: string) {
-		onChange({ ...setup, margin: { ...setup.margin, [edge]: clampMargin(Number(value)) } });
+	function setMargin(edge: (typeof MARGIN_EDGES)[number], input: HTMLInputElement) {
+		const value = clampMargin(Number(input.value));
+		// Write the clamp back by hand: when it lands on the margin already
+		// stored (50 → typed 100 → 50) the prop does not change, so nothing
+		// re-renders and the field would keep showing a number that is not in
+		// effect.
+		input.value = String(value);
+		onChange({ ...setup, margin: { ...setup.margin, [edge]: value } });
 	}
 </script>
 
@@ -112,7 +118,7 @@
 							step="1"
 							data-testid={`margin-${edge}`}
 							value={setup.margin[edge]}
-							onchange={(e) => setMargin(edge, e.currentTarget.value)}
+							onchange={(e) => setMargin(edge, e.currentTarget)}
 						/>
 					</label>
 				{/each}

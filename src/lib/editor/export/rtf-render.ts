@@ -181,7 +181,7 @@ function blocks(nodes: JsonNode[] | undefined, tables: Tables, ctx: BlockContext
 	let out = '';
 	for (const node of nodes ?? []) {
 		const align =
-			typeof node.attrs?.['textAlign'] === 'string' ? ALIGN[node.attrs['textAlign']] : '';
+			typeof node.attrs?.['textAlign'] === 'string' ? (ALIGN[node.attrs['textAlign']] ?? '') : '';
 		const indent = ctx.quoted ? INDENT : 0;
 		switch (node.type) {
 			case 'paragraph':

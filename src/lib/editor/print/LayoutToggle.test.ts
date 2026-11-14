@@ -122,4 +122,21 @@ describe('page setup popover (CMP-21)', () => {
 			margin: { ...DEFAULT_PAGE_SETUP.margin, left: MARGIN_MAX_MM }
 		});
 	});
+
+	it('shows the clamped margin even when the clamp lands on the stored value', async () => {
+		const onSetView = vi.fn();
+		const onSetupChange = vi.fn();
+		const atMax = {
+			...DEFAULT_PAGE_SETUP,
+			margin: { ...DEFAULT_PAGE_SETUP.margin, top: MARGIN_MAX_MM }
+		};
+		render(LayoutToggle, { props: { view: 'print', setup: atMax, onSetView, onSetupChange } });
+		await fireEvent.click(screen.getByTestId('page-setup'));
+		const top = screen.getByTestId('margin-top') as HTMLInputElement;
+		// 50 → typed 500 clamps back to 50: the prop never changes, so nothing
+		// re-renders — the field used to go on showing 500 over a 50 mm margin.
+		await fireEvent.change(top, { target: { value: '500' } });
+		expect(onSetupChange.mock.lastCall?.[0].margin.top).toBe(MARGIN_MAX_MM);
+		expect(top.value).toBe(String(MARGIN_MAX_MM));
+	});
 });

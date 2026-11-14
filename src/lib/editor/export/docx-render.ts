@@ -47,9 +47,20 @@ function inlineRuns(d: Docx, nodes: JsonNode[] | undefined): InlineChild[] {
 	return runs;
 }
 
+/** Word defines nine list levels (0–8); deeper nesting clamps to the last. */
+const MAX_LIST_LEVEL = 8;
+
 interface BlockContext {
 	listLevel?: number;
 	ordered?: boolean;
+	/**
+	 * Numbering instance of the enclosing ordered list. Every separate ordered
+	 * list needs its own, or Word treats them all as ONE list and the second
+	 * list carries on counting from the first.
+	 */
+	listInstance?: number;
+	/** Shared across the whole walk — hands out the instances above. */
+	instances: { next: number };
 	quoted?: boolean;
 	task?: boolean;
 	checked?: boolean;
@@ -67,18 +78,19 @@ function headingLevel(d: Docx, level: number) {
 	return levels[Math.min(Math.max(level, 1), 6) - 1];
 }
 
-function paragraphOpts(d: Docx, ctx: BlockContext) {
+function paragraphOpts(ctx: BlockContext) {
+	const level = Math.min(ctx.listLevel ?? 0, MAX_LIST_LEVEL);
 	return {
 		...(ctx.quoted ? { indent: { left: 720 } } : {}),
 		...(ctx.listLevel !== undefined
 			? ctx.ordered
-				? { numbering: { reference: 'papr-ordered', level: ctx.listLevel } }
-				: { bullet: { level: ctx.listLevel } }
+				? { numbering: { reference: 'papr-ordered', level, instance: ctx.listInstance ?? 0 } }
+				: { bullet: { level } }
 			: {})
 	};
 }
 
-function blocks(d: Docx, nodes: JsonNode[] | undefined, ctx: BlockContext = {}): DocxChild[] {
+function blocks(d: Docx, nodes: JsonNode[] | undefined, ctx: BlockContext): DocxChild[] {
 	const out: DocxChild[] = [];
 	for (const node of nodes ?? []) {
 		switch (node.type) {
@@ -87,7 +99,7 @@ function blocks(d: Docx, nodes: JsonNode[] | undefined, ctx: BlockContext = {}):
 				out.push(
 					new d.Paragraph({
 						children: [...prefix, ...inlineRuns(d, node.content)],
-						...paragraphOpts(d, ctx)
+						...paragraphOpts(ctx)
 					})
 				);
 				break;
@@ -114,18 +126,24 @@ function blocks(d: Docx, nodes: JsonNode[] | undefined, ctx: BlockContext = {}):
 					);
 				}
 				break;
-			case 'orderedList':
+			case 'orderedList': {
+				// Nested inside another ordered list → a deeper level of the SAME
+				// instance (Word restarts sub-levels itself); otherwise a new list.
+				const listInstance =
+					ctx.ordered && ctx.listInstance !== undefined ? ctx.listInstance : ctx.instances.next++;
 				for (const item of node.content ?? []) {
 					out.push(
 						...blocks(d, item.content, {
 							...ctx,
 							listLevel: (ctx.listLevel ?? -1) + 1,
 							ordered: true,
+							listInstance,
 							task: false
 						})
 					);
 				}
 				break;
+			}
 			case 'blockquote':
 				out.push(...blocks(d, node.content, { ...ctx, quoted: true }));
 				break;
@@ -134,7 +152,7 @@ function blocks(d: Docx, nodes: JsonNode[] | undefined, ctx: BlockContext = {}):
 					out.push(
 						new d.Paragraph({
 							children: [new d.TextRun({ text: line, font: MONO })],
-							...paragraphOpts(d, ctx)
+							...paragraphOpts(ctx)
 						})
 					);
 				}
@@ -182,7 +200,9 @@ function blocks(d: Docx, nodes: JsonNode[] | undefined, ctx: BlockContext = {}):
 									children: (row.content ?? []).map(
 										(cell) =>
 											new d.TableCell({
-												children: blocks(d, cell.content) as InstanceType<Docx['Paragraph']>[]
+												children: blocks(d, cell.content, {
+													instances: ctx.instances
+												}) as InstanceType<Docx['Paragraph']>[]
 											})
 									)
 								})
@@ -200,14 +220,16 @@ function blocks(d: Docx, nodes: JsonNode[] | undefined, ctx: BlockContext = {}):
 
 export async function renderDocxDoc(content: PmDocJson, title: string): Promise<ArrayBuffer> {
 	const d = await import('docx');
-	const children = blocks(d, (content.content as JsonNode[] | undefined) ?? []);
+	const children = blocks(d, (content.content as JsonNode[] | undefined) ?? [], {
+		instances: { next: 0 }
+	});
 	const doc = new d.Document({
 		title,
 		numbering: {
 			config: [
 				{
 					reference: 'papr-ordered',
-					levels: [0, 1, 2, 3, 4].map((level) => ({
+					levels: Array.from({ length: MAX_LIST_LEVEL + 1 }, (_, level) => ({
 						level,
 						format: d.LevelFormat.DECIMAL,
 						text: `%${level + 1}.`,
