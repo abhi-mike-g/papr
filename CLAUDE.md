@@ -38,7 +38,7 @@ papr is built spec-first. Two companion docs are the source of truth; this file 
 ## Architecture
 
 ### Project types → modes (DR-010)
-Four project types; `/project/[id]` dispatches the `main` mode by `type`:
+Five project types; `/project/[id]` dispatches the `main` mode by `type`:
 | type | mode (main) | binder? | spec |
 |---|---|---|---|
 | `note` | rich-text editor, single doc | no | SCR-03 |

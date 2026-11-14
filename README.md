@@ -6,8 +6,9 @@ under one visual grammar. Entirely in your browser. *Your words never leave this
 
 ## Status
 
-Early development. Phase 1 (foundation: persistence, workspace shell, theming) is in place;
-see `ARCHITECTURE.md` §14 for the build sequence.
+Pre-release. The MVP build sequence (`ARCHITECTURE.md` §14, Phases 1–9) is implemented —
+notes, books, corkboard, snapshots, research, diagrams, Typst + LaTeX typesetting, export and
+the offline PWA shell. Remaining release work is tracked in `docs/release-prep.md`.
 
 ## Develop
 

@@ -29,7 +29,7 @@ fi
 
 busytex_matches=$(grep -RIni "busytex" src \
 	--include='*.ts' --include='*.svelte' --include='*.js' | strip_comment_lines |
-	grep -vE '^src/(workers/latex-worker\.ts|lib/typeset/latex/|lib/typeset/engines/latex-engine\.(ts|test\.ts)|service-worker/)' || true)
+	grep -vE '^src/(workers/latex-worker\.ts|lib/typeset/latex/|lib/typeset/engines/latex-engine\.(ts|test\.ts)|service-worker\.ts)' || true)
 if [ -n "$busytex_matches" ]; then
 	echo "✗ busytex engine referenced outside the whitelisted LaTeX seam (DR-011):"
 	echo "$busytex_matches"
