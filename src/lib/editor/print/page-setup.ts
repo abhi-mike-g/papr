@@ -6,8 +6,8 @@
 // Stored on `projects.metadata.pageSetup` (§5): page size belongs to the
 // artifact, not the app, and project metadata already travels with a .zip
 // backup (FR-112) and a duplicate (FR-004) for free.
-import { updateProject } from '$lib/persistence/project-repo';
-import type { ProjectId, ProjectRecord } from '$lib/shared/types';
+import { updateProjectMetadata } from '$lib/persistence/project-repo';
+import type { ProjectRecord } from '$lib/shared/types';
 
 export type PageSizeId = 'a4' | 'letter' | 'legal';
 export type PageOrientation = 'portrait' | 'landscape';
@@ -110,12 +110,14 @@ export function readPageSetup(
 	};
 }
 
-/** Merge a page setup into the project's metadata (FR-035). */
+/**
+ * Merge a page setup into the project's STORED metadata (FR-035) — never the
+ * caller's copy of it, which may predate labels created since the workspace
+ * mounted. Returns the merged metadata.
+ */
 export async function savePageSetup(
-	project: ProjectRecord,
+	project: Pick<ProjectRecord, 'id'>,
 	setup: PageSetup
 ): Promise<Record<string, unknown>> {
-	const metadata = { ...project.metadata, pageSetup: setup };
-	await updateProject(project.id as ProjectId, { metadata });
-	return metadata;
+	return updateProjectMetadata(project.id, { pageSetup: setup });
 }

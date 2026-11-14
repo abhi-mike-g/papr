@@ -2,7 +2,7 @@
 // `documents.label` values become project labels (default color), persisted
 // through the repositories. Idempotent — a migrated project returns as-is.
 import { updateDocument } from '$lib/persistence/document-repo';
-import { updateProject } from '$lib/persistence/project-repo';
+import { updateProjectMetadata } from '$lib/persistence/project-repo';
 import { labelsOf, migrateFreeTextLabels } from '$lib/shared/labels';
 import type { DocumentRecord, ProjectLabel, ProjectRecord } from '$lib/shared/types';
 
@@ -16,6 +16,6 @@ export async function ensureProjectLabels(
 	for (const patch of migration.patches) {
 		await updateDocument(patch.id, { label: patch.label });
 	}
-	await updateProject(project.id, { metadata: { ...project.metadata, labels: migration.labels } });
+	await updateProjectMetadata(project.id, { labels: migration.labels });
 	return migration.labels;
 }

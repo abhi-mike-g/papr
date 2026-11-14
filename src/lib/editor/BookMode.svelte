@@ -44,7 +44,7 @@
 		moveDocument,
 		updateDocument
 	} from '$lib/persistence/document-repo';
-	import { updateProject } from '$lib/persistence/project-repo';
+	import { updateProjectMetadata } from '$lib/persistence/project-repo';
 	import type { CardPosition } from '$lib/corkboard/cards';
 	import type {
 		DocStatus,
@@ -273,7 +273,9 @@
 		// Snapshot before persisting — $state proxies are not structured-cloneable.
 		const next = [...$state.snapshot(labels), label];
 		labels = next;
-		await updateProject(project.id, { metadata: { ...project.metadata, labels: next } });
+		// Merged onto the STORED metadata — `project` is the copy this workspace
+		// mounted with and may predate a page-setup change made since.
+		await updateProjectMetadata(project.id, { labels: next });
 		await patchDoc(docId, { label: label.id });
 	}
 

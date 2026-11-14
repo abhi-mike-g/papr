@@ -2,7 +2,7 @@
 // whole model — that the Print Layout view and the PDF export route resolve
 // IDENTICAL geometry, because both call `pageCss` on the same stored record.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createProject, getProject } from '$lib/persistence/project-repo';
+import { createProject, getProject, updateProjectMetadata } from '$lib/persistence/project-repo';
 import { db } from '$lib/persistence/db';
 import {
 	DEFAULT_PAGE_SETUP,
@@ -107,6 +107,19 @@ describe('persistence (FR-035)', () => {
 		await savePageSetup(project, LETTER_LANDSCAPE);
 		const stored = await getProject(project.id);
 		expect(stored?.metadata['labels']).toHaveLength(1);
+		expect(readPageSetup(stored)).toEqual(LETTER_LANDSCAPE);
+	});
+
+	it('keeps labels created AFTER the workspace mounted its project', async () => {
+		// `project` is the stale copy a mounted workspace holds; the label was
+		// created since. Saving the page setup used to write that stale metadata
+		// back and erase the label.
+		const project = await createProject({ name: 'Book', type: 'book' });
+		const label = { id: 'l1', name: 'POV', color: 'marker' };
+		await updateProjectMetadata(project.id, { labels: [label] });
+		await savePageSetup(project, LETTER_LANDSCAPE);
+		const stored = await getProject(project.id);
+		expect(stored?.metadata['labels']).toEqual([label]);
 		expect(readPageSetup(stored)).toEqual(LETTER_LANDSCAPE);
 	});
 

@@ -53,6 +53,29 @@ export async function updateProject(
 	await db.projects.update(id, { ...plain(patch), updatedAt: Date.now() });
 }
 
+/**
+ * Merge `patch` into the project's metadata AS STORED, in one transaction, and
+ * return the merged result. `projects.metadata` is one open record shared by
+ * independent features (labels, page setup, …), and a workspace keeps the
+ * project object it was mounted with — so writing `{ ...project.metadata, x }`
+ * from that stale copy silently erases whatever another feature saved since
+ * (new labels lost to a page-setup change, and the reverse). Always go through
+ * here to change one metadata field.
+ */
+export async function updateProjectMetadata(
+	id: ProjectId,
+	patch: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+	return db.transaction('rw', db.projects, async () => {
+		const current = await db.projects.get(id);
+		if (!current) throw new Error(`updateProjectMetadata: no project ${id}`);
+		// plain(): the patch may carry $state proxies, which IndexedDB rejects.
+		const metadata = { ...current.metadata, ...plain(patch) };
+		await db.projects.update(id, { metadata, updatedAt: Date.now() });
+		return metadata;
+	});
+}
+
 /** Mark a project as recently used (bumps updatedAt). */
 export async function touchProject(id: ProjectId): Promise<void> {
 	await db.projects.update(id, { updatedAt: Date.now() });

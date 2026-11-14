@@ -16,7 +16,8 @@ import {
 	duplicateProject,
 	getProject,
 	listProjects,
-	updateProject
+	updateProject,
+	updateProjectMetadata
 } from './project-repo';
 import {
 	createDocument,
@@ -62,6 +63,31 @@ describe('project-repo', () => {
 		const loaded = await getProject(p.id);
 		expect(loaded?.name).toBe('Y');
 		expect(loaded?.updatedAt).toBeGreaterThan(before);
+	});
+
+	it('updateProjectMetadata merges one field onto the STORED metadata', async () => {
+		const p = await createProject({ name: 'Book', type: 'book', metadata: { a: 1, b: 2 } });
+		const merged = await updateProjectMetadata(p.id, { b: 3, c: 4 });
+		expect(merged).toEqual({ a: 1, b: 3, c: 4 });
+		expect((await getProject(p.id))?.metadata).toEqual({ a: 1, b: 3, c: 4 });
+	});
+
+	it("updateProjectMetadata never resurrects the caller's stale copy", async () => {
+		// Two features share one metadata record. Each used to write
+		// `{ ...mountedProject.metadata, itsField }` — so the second write erased
+		// what the first had just stored.
+		const mounted = await createProject({ name: 'Book', type: 'book' });
+		await updateProjectMetadata(mounted.id, { labels: ['POV'] });
+		await updateProjectMetadata(mounted.id, { pageSetup: { size: 'letter' } });
+		expect(mounted.metadata).toEqual({}); // the mounted copy never learns of either
+		expect((await getProject(mounted.id))?.metadata).toEqual({
+			labels: ['POV'],
+			pageSetup: { size: 'letter' }
+		});
+	});
+
+	it('updateProjectMetadata rejects for a project that does not exist', async () => {
+		await expect(updateProjectMetadata('nope' as never, { a: 1 })).rejects.toThrow('no project');
 	});
 
 	it('deleteProject cascades documents, snapshots and OPFS trees', async () => {
