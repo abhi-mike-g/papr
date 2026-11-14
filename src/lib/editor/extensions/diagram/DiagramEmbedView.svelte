@@ -7,7 +7,7 @@
 	import { onDestroy } from 'svelte';
 	import type { BlockViewProps } from '../svelte-node-view.svelte';
 	import { closeDiagramDock, getDiagramDock, openDiagramDock } from '$lib/diagram/dock.svelte';
-	import { deleteDiagramByOwner, getThumbnailBlobByOwner } from '$lib/persistence/diagram-repo';
+	import { getThumbnailBlobByOwner } from '$lib/persistence/diagram-repo';
 
 	let { block, deleteNode, selectSelf }: BlockViewProps = $props();
 
@@ -51,8 +51,12 @@
 
 	function remove() {
 		if (dock.ownerRef === embedId) closeDiagramDock();
-		// Clean the record + OPFS blobs through the repository (FR-044).
-		void deleteDiagramByOwner(embedId);
+		// The scene is deliberately NOT deleted here. Undo re-inserts this node
+		// with the same embedId and must find its drawing again — deleting now
+		// turned "Remove, then Ctrl+Z" into an empty placeholder with the drawing
+		// gone for good (and raced the dock's own closing save). The orphan GC
+		// (persistence/diagram-gc) collects the record + OPFS blobs once the
+		// node is really gone — the same path a keyboard delete takes (FR-044).
 		deleteNode();
 	}
 </script>

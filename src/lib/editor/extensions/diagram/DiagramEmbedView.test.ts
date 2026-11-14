@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 // FR-044 embed view states: empty placeholder · inline SVG thumbnail ·
-// selected (Remove cleans the record through the repository). Open flows set
+// selected (Remove deletes the node; the scene is left to the orphan GC so
+// undo can bring the drawing back). Open flows set
 // the dock's ownerRef; thumbnails refresh on the dock's saved signal. Records
 // live in fake-indexeddb; OPFS is the in-memory stand-in; object URLs are
 // stubbed (jsdom has none).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import type { Editor } from '@tiptap/core';
 import DiagramEmbedView from './DiagramEmbedView.svelte';
 import type { BlockViewProps } from '../svelte-node-view.svelte';
@@ -30,6 +31,7 @@ vi.mock('$lib/persistence/opfs', () => ({
 
 import { db } from '$lib/persistence/db';
 import { getDiagramByOwner, saveScene } from '$lib/persistence/diagram-repo';
+import { collectDiagramOrphans, ORPHAN_GRACE_MS } from '$lib/persistence/diagram-gc';
 
 // jsdom has no object URLs — patch the methods onto the real URL class so
 // `new URL(...)` elsewhere keeps working.
@@ -122,14 +124,32 @@ describe('DiagramEmbedView states (FR-044)', () => {
 		expect(screen.queryByTestId('diagram-empty')).toBeNull();
 	});
 
-	it('selected: Remove deletes the node AND cleans the record through the repo', async () => {
+	it('selected: Remove deletes the node but keeps the scene, so undo restores the drawing', async () => {
 		await seedDiagram('e-gone');
 		const props = makeProps({ embedId: 'e-gone', selected: true });
 		render(DiagramEmbedView, { props });
+		const stored = memory.size;
 
 		await fireEvent.click(await screen.findByTestId('diagram-remove'));
 		expect(props.deleteNode).toHaveBeenCalled();
-		await waitFor(async () => expect(await getDiagramByOwner('e-gone')).toBeUndefined());
+		// Ctrl+Z re-inserts the node with the SAME embedId. Deleting the scene on
+		// Remove left that restored node pointing at nothing — the drawing lost.
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(await getDiagramByOwner('e-gone')).toBeDefined();
+		expect(memory.size).toBe(stored);
+	});
+
+	it('a removed embed is still cleaned up — by the orphan GC, past the undo grace', async () => {
+		await seedDiagram('e-gone');
+		const props = makeProps({ embedId: 'e-gone', selected: true });
+		render(DiagramEmbedView, { props });
+		await fireEvent.click(await screen.findByTestId('diagram-remove'));
+
+		// No document references 'e-gone' any more; inside the grace it is spared…
+		expect(await collectDiagramOrphans()).toBe(0);
+		// …and once it has aged out, record + blobs go (no leak, FR-044).
+		expect(await collectDiagramOrphans(Date.now() + ORPHAN_GRACE_MS + 1)).toBe(1);
+		expect(await getDiagramByOwner('e-gone')).toBeUndefined();
 		expect(memory.size).toBe(0);
 	});
 });
