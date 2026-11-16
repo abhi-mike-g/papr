@@ -206,7 +206,10 @@ async function writeRichChapter(page: Page) {
 	await caretToEnd();
 	await page.keyboard.press('Enter');
 
+	// FR-036: ⊞ opens the size picker on 3 × 3 — Enter takes that default.
 	await page.getByTestId('ribbon-row-1').getByRole('button', { name: 'Table' }).click();
+	await expect(page.getByTestId('table-size-3-3')).toBeFocused();
+	await page.keyboard.press('Enter');
 	await expect(editor.locator('table')).toBeVisible();
 	await page.keyboard.type('Head');
 

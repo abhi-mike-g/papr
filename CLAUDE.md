@@ -89,7 +89,8 @@ Repositories: `project-repo`, `document-repo`, `snapshot-repo`, `asset-repo`, `d
 src/
 ├── lib/
 │   ├── editor/        # TipTap v3: config, ribbon/toolbar, selection bubble, outline,
-│   │   │              #   zen mode, export/; custom nodes below
+│   │   │              #   zen mode, export/, table/ (size picker + table styles,
+│   │   │              #   FR-036–038); custom nodes below
 │   │   └── extensions/
 │   │       ├── math-block/  # MathLive + KaTeX (lazy)
 │   │       ├── code-block/  # CodeMirror 6 (lazy language packs)

@@ -14,10 +14,14 @@ import { PaprMathBlockView } from './extensions/math-block/math-block-view';
 import { ExcalidrawEmbedView } from './extensions/diagram/diagram-embed-view';
 import { SlashMenu } from './extensions/slash-menu';
 import type { SlashController } from './slash-controller.svelte';
+import { TablePicker } from './table/table-picker-extension';
+import type { TablePickerController } from './table/picker-controller.svelte';
 
 export interface EditorExtensionOptions {
 	/** Wire the slash menu (FR-032); omit in headless/unit contexts. */
 	slashController?: SlashController;
+	/** Wire the table size picker (FR-036); omit in headless/unit contexts. */
+	tablePickerController?: TablePickerController;
 }
 
 export function createEditorExtensions(options: EditorExtensionOptions = {}): Extensions {
@@ -29,6 +33,7 @@ export function createEditorExtensions(options: EditorExtensionOptions = {}): Ex
 		PaprMathBlockView,
 		ExcalidrawEmbedView,
 		SlashMenu.configure({ controller: options.slashController ?? null }),
+		TablePicker.configure({ controller: options.tablePickerController ?? null }),
 		Placeholder.configure({ placeholder: 'Start writing…' })
 	];
 }

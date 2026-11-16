@@ -261,6 +261,8 @@ src/lib/
   editor/print/  page-setup model, the measured page-break geometry behind the
                  editable page column, and the ONE paged.js pipeline (FR-035,
                  DR-007/012) shared by the exact preview and /print export
+  editor/table/  tables (FR-036–038): the size picker and its sizing rules, the
+                 picker's open/close controller + editor command, table styles
   binder/        Tree sidebar (drag-drop, context menu); file tree for typeset mode
   diagram/       Excalidraw wrapper (React-in-Svelte bridge), dock⇄float, shape inspector
   typeset/       Typeset mode (SCR-05): engine-agnostic editor/preview/errors.
@@ -311,7 +313,7 @@ Each FR: a testable statement + acceptance criteria (AC). Screens/modules are in
 - **FR-010 Single-document editor.** A `note` project is one continuous, centered page with no binder.
 - **FR-011 Ribbon toolbar.** Full formatting controls always visible (two-row ribbon). *AC:* every control reflects the current selection's state and applies on click.
 - **FR-012 Outline.** A sidebar auto-built from headings; clicking an entry scrolls to it. *AC:* adding/removing/renaming a heading updates the outline live; clicking scrolls the heading into view.
-- **FR-013 Selection bubble.** Selecting text shows a floating B/I/U/link bubble at the cursor. *AC:* appears on non-empty selection, applies marks, dismisses on blur/Esc.
+- **FR-013 Selection bubble.** Selecting text shows a floating B/I/U/link bubble at the cursor. *AC:* appears on non-empty selection, applies marks, dismisses on blur/Esc. (On a multi-cell table selection the bubble offers Merge cells in place of link — FR-038.)
 - **FR-014 Zen mode.** Toggle to full-screen distraction-free writing; current line emphasized, rest dimmed; Esc or the control exits. *AC:* toggling hides chrome; Esc restores the prior layout. (INT-03)
 
 ### C — Book Workspace (SCR-04)
@@ -323,9 +325,9 @@ Each FR: a testable statement + acceptance criteria (AC). Screens/modules are in
 - **FR-025 Status cycle.** The status chip cycles `todo → drafting → needs-edit → complete` (wraps). *AC:* one click advances + persists; the new status reflects immediately in binder, inspector, and all corkboard lenses. (INT-04)
 
 ### D — Editor Core (shared; SCR-03/04)
-- **FR-030 Rich text.** Headings, bold/italic/underline/strikethrough, ordered/bulleted/check lists, table, link, image, blockquote, horizontal rule, text-align, text color, undo/redo.
+- **FR-030 Rich text.** Headings, bold/italic/underline/strikethrough, ordered/bulleted/check lists, table, link, image, blockquote, horizontal rule, text-align, text color, undo/redo. (Tables — creation, reshaping and merged cells — are specified in FR-036–038.)
 - **FR-031 Persistence.** Content is ProseMirror JSON, autosaved debounced ~500ms via `document-repo`. *AC:* edits survive reload; no save bypasses the repository.
-- **FR-032 Insert blocks.** Insert math, code, and diagram blocks via toolbar and slash menu. *AC:* each inserts the correct custom node; round-trips through save/reload.
+- **FR-032 Insert blocks.** Insert math, code, and diagram blocks via toolbar and slash menu. *AC:* each inserts the correct custom node; round-trips through save/reload. (A table is also offered in the slash menu; its entry opens the size picker rather than inserting directly — FR-036. The ribbon keeps its single `⊞` control.)
 - **FR-033 Live status bar.** Word count and cursor position update live (mono type).
 - **FR-034 Document font family.** Rich-text documents support **per-selection** font family — a formatting mark on the existing `TextStyle` extension (present since Phase 2), like Word/Docs. The mark stores a font **catalog id** (`fonts/catalog.ts`), resolved to a CSS stack at render time (never a raw font name in content). Note + book modes only; typeset modes are engine-controlled (DR-005). Schema evolution via the TipTap Migrations API (DR-002); a picker (CMP-19) in the ribbon applies/clears it, grouped by category and previewed in-face. Non-core fonts load on demand, self-hosted (never a CDN). *AC:* applying a font to a selection survives save/reload and renders in that face; a pre-mark document round-trips byte-unchanged through the migration load; the mark is never offered in typeset modes; export carries the resolved stack (HTML/DOCX) and drops it cleanly (Markdown/TXT).
 - **FR-035 Print Layout — an editable page layout.** *(post-MVP; revised, see DR-012.)* Rich-text documents (note + book) can be written **on a page** rather than in one continuous scroll. The writer picks `▤ Continuous` or `▥ Print layout` on the layout toggle (CMP-21, INT-10) and **edits in either** — Print Layout is a *layout preference*, not a preview mode. Both read the project's **page setup** (§5): size, orientation, margins, the same values the PDF export path reads. The choice persists per project; **Continuous is the default** for new projects.
@@ -341,6 +343,15 @@ Each FR: a testable statement + acceptance criteria (AC). Screens/modules are in
   - **Performance (NFR-06).** paged.js pagination is synchronous work proportional to document length, so the **exact preview** is guarded, never left to hang silently: past a warn threshold the loading state says so; past a higher confirm threshold it does not auto-paginate and asks first, showing the document's size. The editable layout carries no such cost — its overlay is one debounced measurement.
   - **Out of scope:** manual page-break insertion, headers/footers, exact in-editor pagination, whole-book pagination.
   - *AC:* toggling to Print Layout renders discrete pages with page numbers and the configured margins; the content is not editable there; toggling back restores editing with content unchanged; changing page size changes both the previewed page count/geometry and the exported PDF's page geometry, because both resolve from one page-setup function; paged.js loads only on entering Print Layout (or the print route) — never on the dashboard and never in continuous view (NFR-01); pagination begins only after `document.fonts.ready`; zen (INT-03) and Print Layout are mutually exclusive; the toggle is absent in typeset and diagram modes.
+- **FR-036 Tables — create and read.** *(post-MVP; specifies the "table" of FR-030.)* A table is inserted at a size the writer chooses, not a fixed one. The ribbon's `⊞` control and the slash menu's `/table` entry both open the **table size picker** (CMP-24, INT-12): a grid on which the writer marks out columns × rows — by pointer or by arrow keys — and confirms. Range **1–20 columns × 1–20 rows**; the row count **includes** the header row. A **Header row** option (default on) decides whether the first row is header cells; the choice persists in `settings` (`editor.tableHeaderRow`). The new table has equal-width columns, fills the measure, and the caret lands in its first cell; one undo removes it. The UI never creates a table inside a table.
+  - **Tables are legible while editing.** A multi-cell selection is visibly highlighted; a column border under the pointer shows a resize handle and a `col-resize` cursor (resizing already worked — it was invisible); a table wider than the measure scrolls horizontally inside its own wrapper instead of spilling off the page. Token-styled, no new colors.
+  - *AC:* choosing 5 × 2 with Header row on inserts exactly five columns and two rows, the first a header row; the same insert works by keyboard alone (open, arrows, Enter) and from `/table`; Esc inserts nothing and returns focus to where it came from; the table survives save→reload; the Header row choice survives reload; selected cells and the resize handle have a visible, token-based style in both themes.
+- **FR-037 Tables — structure editing.** A table can be reshaped after it exists: insert row above/below, insert column left/right, delete row, delete column, delete table, toggle header row, toggle header column. Two surfaces offer the same commands (INT-13): **on-table handles** (CMP-25) — a column bar, a row bar, a corner and two `+` strips drawn around the table that holds the caret — for doing it where the table is; and the **ribbon table menu** (CMP-26) — the complete list, and the keyboard route (NFR-04). Each action is **one undo step**. An action that cannot apply is disabled, never hidden; deleting the only row or the only column is disabled in favour of Delete table. Tab in the last cell still appends a row. The handles are **view-only chrome**: never part of the document JSON, never exported, printed or shown in the exact preview, and hidden in zen (INT-03) and wherever the editor is read-only. There is deliberately **no right-click table menu** — the browser's own context menu carries spelling suggestions, which a writing tool must not take away.
+  - *AC:* each action changes the row/column count as named and survives reload; one undo reverts each; every action is reachable and operable by keyboard alone through CMP-26; exported HTML and stored JSON contain no handle markup; no handle renders in zen.
+- **FR-038 Tables — merged cells.** A rectangular multi-cell selection can be **merged** into one cell (contents joined in reading order), and a merged cell **split** back into its grid (content stays in the first cell). Offered in CMP-26 and, for a multi-cell selection, in the selection bubble (CMP-12). Stored as the cells' `colspan`/`rowspan` attributes — the stock TipTap table schema, so **no content migration**. Row and column edits through a merged cell keep the table rectangular.
+  - **Export carries merges (extends FR-100/101/102).** HTML, PDF (paged.js) and EPUB as `colspan`/`rowspan`; DOCX as column/row spans; ODT as spanned + covered cells (already the case); RTF as merged-cell controls. **Markdown and plain text cannot express a merged cell:** the content appears once and the merge is lost. The native TipTap renderer's output is accepted as-is (DR-007: no custom serializer), so a Markdown round-trip does not preserve merges.
+  - **Out of scope (FR-036–038):** nested tables, cell background or border styling, sorting, formulas, captions, custom keybindings for table actions, and carrying column widths into DOCX/ODT/RTF (unchanged by this work).
+  - *AC:* merging a 2 × 2 selection yields one cell with `colspan=2`, `rowspan=2` holding all four contents; split restores four cells; both survive reload; each export format has a test asserting the span (or, for Markdown and TXT, that export succeeds and no cell content is dropped); inserting and deleting a row and a column through a merged cell leaves a valid rectangular table; snapshot diff and word count handle a merged table without error.
 
 ### E — Diagram (SCR-06)
 - **FR-040 Standalone canvas.** A `diagram` project is a full Excalidraw canvas, plain until acted upon.
@@ -445,7 +456,7 @@ Capability → FRs → primary Screen(s) → owning Module(s).
 | Dashboard & projects | FR-001–005 | SCR-01, SCR-02 | `dashboard/`, `persistence/` |
 | Plain note | FR-010–014 | SCR-03 | `editor/` |
 | Book workspace | FR-020–025 | SCR-04 | `binder/`, `editor/`, `shared/` |
-| Editor core | FR-030–035 | SCR-03, SCR-04 | `editor/`, `editor/print`, `fonts/` |
+| Editor core | FR-030–038 | SCR-03, SCR-04 | `editor/`, `editor/print`, `editor/table`, `fonts/` |
 | Diagram | FR-040–045 | SCR-06 | `diagram/`, `editor/extensions/diagram`, `persistence/` |
 | Typesetting (Typst & LaTeX) | FR-050–058 | SCR-05 | `typeset/`, `workers/{typst,latex}-worker`, `service-worker.ts` (+ `typeset/latex/papr-tex-handler`), `persistence/tex-cache-repo` |
 | Math & code | FR-060–061 | SCR-03, SCR-04 | `editor/extensions/{math,code}-block` |
@@ -476,6 +487,9 @@ Capability → FRs → primary Screen(s) → owning Module(s).
 **Interchange export:** FR-102 (ODT, RTF, EPUB) — extends the Phase 8 pipeline; no new dependency.
 **Print Layout:** FR-035 (project page setup + paginated view) — refactors the print route onto a shared pipeline; no new dependency.
 **Print Layout revision:** FR-035 again (DR-012) — the page layout becomes an **editable** CSS page simulation over the live editor with measured, approximate break indicators; paged.js is demoted to an explicit read-only "Preview export" action; document type scale is unified into one shared module so the editor and the paged pipeline cannot render the same text at different sizes.
+**Tables — create & read:** FR-036 (size picker from ribbon + slash menu; visible cell selection and column-resize handle; wide tables scroll) — CMP-24, INT-12; no new dependency.
+**Tables — structure:** FR-037 (on-table handles + the ribbon table menu: rows, columns, header toggles, delete) — CMP-25, CMP-26, INT-13. Depends on FR-036.
+**Tables — merged cells:** FR-038 (merge/split, the bubble's cell-selection variant, and merged cells carried through every export format) — extends the FR-100/101/102 exporters. Depends on FR-037.
 
 ---
 

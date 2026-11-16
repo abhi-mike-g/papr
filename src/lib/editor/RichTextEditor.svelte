@@ -13,6 +13,9 @@
 	import { createEditorExtensions } from './editor-extensions';
 	import { createDebouncedSaver } from './debounced-saver';
 	import { createSlashController } from './slash-controller.svelte';
+	import TablePickerPopover from './table/TablePickerPopover.svelte';
+	import { createTablePickerController } from './table/picker-controller.svelte';
+	import './table/table.css';
 	import { countWords, formatCursor } from './word-count';
 	import { extractOutline, type OutlineEntry } from './outline';
 	import { migrateContent } from './content-migrations';
@@ -70,6 +73,9 @@
 
 	// Slash menu (FR-032): the suggestion plugin drives this controller.
 	const slash = createSlashController();
+
+	// Table size picker (FR-036, CMP-24): opened by the ribbon's ⊞ or `/table`.
+	const tablePicker = createTablePickerController();
 
 	// ——— Print Layout: page column + measured breaks (FR-035, DR-012) ———
 
@@ -249,7 +255,10 @@
 		const instance = new Editor({
 			// `bind:this` has resolved by the time onMount runs.
 			element: host!,
-			extensions: createEditorExtensions({ slashController: slash }),
+			extensions: createEditorExtensions({
+				slashController: slash,
+				tablePickerController: tablePicker
+			}),
 			// On-load migrations keep pre-Phase-4 code blocks intact (FR-061).
 			content: (migrateContent(initialContent) as Content | null) ?? undefined,
 			editorProps: {
@@ -328,6 +337,7 @@
 	<EditorRibbon
 		{editor}
 		tick={selectionTick}
+		{tablePicker}
 		onToggleZen={features.zen ? () => toggleZen() : undefined}
 	/>
 	<!-- Horizontal split: the document plus, when open, the draw-alongside
@@ -376,6 +386,7 @@
 </div>
 
 <SlashMenu controller={slash} />
+<TablePickerPopover controller={tablePicker} {editor} />
 
 {#if features.bubble}
 	<SelectionBubble
@@ -562,21 +573,7 @@
 		background: none;
 		padding: 0;
 	}
-	:global(.papr-prose table) {
-		border-collapse: collapse;
-		width: 100%;
-		table-layout: fixed;
-	}
-	:global(.papr-prose th),
-	:global(.papr-prose td) {
-		border: 1px solid var(--border);
-		padding: 0.35em 0.6em;
-		vertical-align: top;
-	}
-	:global(.papr-prose th) {
-		background: var(--fill);
-		font-weight: 700;
-	}
+	/* Table styles live in ./table/table.css (FR-036), imported above. */
 	:global(.papr-prose img) {
 		max-width: 100%;
 		height: auto;

@@ -1,0 +1,48 @@
+/* Tables in the rich-text editor (FR-030, FR-036). Global on purpose: the
+   markup is ProseMirror's, not a Svelte component's. Tokens only. */
+
+/* A table wider than the measure scrolls here instead of spilling off the
+   page. Nothing inside may overhang the wrapper, or it grows a scrollbar. */
+.papr-prose .tableWrapper {
+	overflow-x: auto;
+}
+.papr-prose table {
+	border-collapse: collapse;
+	width: 100%;
+	table-layout: fixed;
+}
+.papr-prose th,
+.papr-prose td {
+	/* Anchors the column-resize handle. */
+	position: relative;
+	border: 1px solid var(--border);
+	padding: 0.35em 0.6em;
+	vertical-align: top;
+}
+.papr-prose th {
+	background: var(--fill);
+	font-weight: 700;
+}
+
+/* A multi-cell selection (FR-036): the accent tint plus an accent hairline,
+   so the selection reads by shape as well as colour. */
+.papr-prose th.selectedCell,
+.papr-prose td.selectedCell {
+	background: var(--accent-soft);
+	box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* The column border under the pointer. Kept inside the cell (right: 0) so the
+   last column's handle cannot overflow the scrolling wrapper. */
+.papr-prose .column-resize-handle {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	width: 3px;
+	background: var(--accent);
+	pointer-events: none;
+}
+.papr-prose.resize-cursor {
+	cursor: col-resize;
+}

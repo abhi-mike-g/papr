@@ -25,7 +25,10 @@ export const SlashMenu = Extension.create<SlashMenuOptions>({
 				editor: this.editor,
 				char: '/',
 				allowSpaces: false,
-				items: ({ query }) => filterInserts(query),
+				// An entry may stand down at the current selection (a table is
+				// never offered inside a table — FR-036).
+				items: ({ query, editor }) =>
+					filterInserts(query).filter((def) => def.available?.(editor) ?? true),
 				command: ({ editor, range, props }) => {
 					editor.chain().focus().deleteRange(range).run();
 					props.insert(editor);

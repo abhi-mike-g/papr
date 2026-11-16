@@ -7,17 +7,21 @@
 	// use UndoRedo's public commands only (DR-008 guardrail).
 	import type { Editor } from '@tiptap/core';
 	import UrlDialog from './UrlDialog.svelte';
-	import { INSERT_BLOCKS } from './insert-registry';
+	import { RIBBON_INSERTS } from './insert-registry';
+	import type { TablePickerController } from './table/picker-controller.svelte';
 	import FontPicker from '$lib/fonts/FontPicker.svelte';
 	import { loadFont } from '$lib/fonts/font-loader.svelte';
 
 	let {
 		editor,
 		tick = 0,
+		tablePicker,
 		onToggleZen
 	}: {
 		editor: Editor | null;
 		tick?: number;
+		/** The table size picker this ribbon's ⊞ opens (FR-036, CMP-24). */
+		tablePicker?: TablePickerController;
 		/** When provided, the ribbon shows the ⛶ zen toggle (FR-014, INT-03). */
 		onToggleZen?: () => void;
 	} = $props();
@@ -139,8 +143,29 @@
 		imageDialog = false;
 	}
 
-	function insertTable() {
-		run((c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }));
+	// Table (FR-036): ⊞ opens the size picker under itself. Inside a table it
+	// stands down — the UI never nests tables; FR-037 turns this face of the
+	// control into the table menu (CMP-26).
+	const inTable = $derived(!!editor && tick >= 0 && editor.isActive('table'));
+	const tablePickerOpen = $derived(tablePicker?.state.open ?? false);
+	let tableTrigger = $state<HTMLButtonElement | null>(null);
+
+	/** Gap between the button and the popover, matching the other popovers. */
+	const POPOVER_GAP_PX = 4;
+
+	function toggleTablePicker() {
+		if (!tablePicker || !tableTrigger) return;
+		if (tablePicker.state.open) {
+			// Pressing ⊞ again dismisses it; the writer goes back to writing.
+			tablePicker.close(false);
+			editor?.view.focus();
+			return;
+		}
+		const rect = tableTrigger.getBoundingClientRect();
+		tablePicker.open(
+			{ x: rect.left, y: rect.bottom + POPOVER_GAP_PX },
+			{ trigger: tableTrigger, restoreFocus: () => tableTrigger?.focus() }
+		);
 	}
 
 	function setColor(event: Event) {
@@ -265,11 +290,28 @@
 			glyph: '―',
 			onclick: () => run((c) => c.setHorizontalRule())
 		})}
-		{@render btn({ label: 'Table', glyph: '⊞', onclick: insertTable })}
+		<!-- Table (FR-036): a menu button — it opens the size picker (CMP-24). -->
+		<button
+			type="button"
+			class="rib-btn"
+			class:is-active={tablePickerOpen}
+			disabled={disabled || !tablePicker || inTable}
+			aria-label="Table"
+			title={inTable ? 'Table — the caret is already in a table' : 'Insert table'}
+			aria-haspopup="dialog"
+			aria-expanded={tablePickerOpen}
+			data-testid="table-control"
+			bind:this={tableTrigger}
+			onmousedown={(e) => e.preventDefault()}
+			onclick={toggleTablePicker}
+		>
+			⊞▾
+		</button>
 		{@render sep()}
 
-		<!-- Block inserts (FR-032) — same registry as the slash menu. -->
-		{#each INSERT_BLOCKS as def (def.id)}
+		<!-- Block inserts (FR-032) — same registry as the slash menu, minus the
+		     slash-only entries (the table has the ⊞ control above). -->
+		{#each RIBBON_INSERTS as def (def.id)}
 			{@render btn({
 				label: def.label,
 				glyph: def.glyph,
