@@ -331,6 +331,55 @@ describe('capture middleware (FR-140)', () => {
 		expect(await meta('documents', 'doc-rollback')).toBeUndefined();
 	});
 
+	it('stamping failing after the row write aborts the write (no row without meta)', async () => {
+		const now = db.sync.now;
+		db.sync.now = () => {
+			throw new Error('clock broke');
+		};
+		try {
+			await expect(db.folders.put({ id: 'f1' as FolderId, name: 'F', order: 0 })).rejects.toThrow(
+				'clock broke'
+			);
+		} finally {
+			db.sync.now = now;
+		}
+		expect(await db.folders.get('f1' as FolderId)).toBeUndefined();
+		expect(await meta('folders', 'f1')).toBeUndefined();
+	});
+
+	it('stamping failing aborts an explicit transaction even when the caller catches', async () => {
+		const now = db.sync.now;
+		db.sync.now = () => {
+			throw new Error('clock broke');
+		};
+		try {
+			await expect(
+				db.transaction('rw', db.folders, async () => {
+					await db.folders.put({ id: 'f2' as FolderId, name: 'F', order: 0 }).catch(() => {});
+				})
+			).rejects.toThrow();
+		} finally {
+			db.sync.now = now;
+		}
+		expect(await db.folders.get('f2' as FolderId)).toBeUndefined();
+		expect(await meta('folders', 'f2')).toBeUndefined();
+	});
+
+	it('a rejected downlevel write does not abort a transaction the caller continues', async () => {
+		await db.transaction('rw', db.folders, async () => {
+			await db.folders.put({ id: 'ok' as FolderId, name: 'OK', order: 0 });
+			const uncloneable = { id: 'bad', name: 'B', order: 1, fn: () => 1 } as unknown as {
+				id: FolderId;
+				name: string;
+				order: number;
+			};
+			await expect(db.folders.put(uncloneable)).rejects.toThrow();
+		});
+		expect((await db.folders.get('ok' as FolderId))?.name).toBe('OK');
+		expect((await mustMeta('folders', 'ok')).dirty).toBe(1);
+		expect(await meta('folders', 'bad')).toBeUndefined();
+	});
+
 	it('a failed add writes no meta', async () => {
 		const f = await createFolder('F');
 		const before = await mustMeta('folders', f.id);

@@ -197,25 +197,44 @@ function capture(
 				},
 				runtime
 			)
-		]).then(([oldRows, oldMetas, clock]) =>
+		]).then(([oldRows, oldMetas, clock]) => {
+			let written = false;
 			// A failing downlevel write rejects here: no meta, the error propagates.
-			Dexie.Promise.resolve(table.mutate(req)).then((res) => {
-				const rows = new Map<string, unknown>(pks.map((pk, i) => [pk, oldRows[i]]));
-				const metas = new Map<string, SyncMetaRecord | undefined>(
-					pks.map((pk, i) => [pk, oldMetas[i] as SyncMetaRecord | undefined])
-				);
-				const changed = stampTargets(name, req, res, targets, rows, metas, clock);
-				if (changed.length === 0) return res;
-				return Dexie.Promise.all([
-					metaTable.mutate({ trans, type: 'put', values: changed }),
-					clock.flush()
-				]).then(([metaRes]) => {
-					check(metaRes);
-					return res;
+			return Dexie.Promise.resolve(table.mutate(req))
+				.then((res) => {
+					written = true;
+					const rows = new Map<string, unknown>(pks.map((pk, i) => [pk, oldRows[i]]));
+					const metas = new Map<string, SyncMetaRecord | undefined>(
+						pks.map((pk, i) => [pk, oldMetas[i] as SyncMetaRecord | undefined])
+					);
+					const changed = stampTargets(name, req, res, targets, rows, metas, clock);
+					if (changed.length === 0) return res;
+					return Dexie.Promise.all([
+						metaTable.mutate({ trans, type: 'put', values: changed }),
+						clock.flush()
+					]).then(([metaRes]) => {
+						check(metaRes);
+						return res;
+					});
+				})
+				.catch((err: unknown) => {
+					// The row is written but its meta is not: abort, or the row would
+					// commit without meta, never dirty, never pushed. Rejecting alone is
+					// not enough: Dexie's implicit transactions commit regardless, and a
+					// caller may catch inside an explicit one.
+					if (written) abortQuietly(trans);
+					throw err;
 				});
-			})
-		);
+		});
 	});
+}
+
+function abortQuietly(trans: DBCoreTransaction): void {
+	try {
+		trans.abort();
+	} catch {
+		// already finished or aborted
+	}
 }
 
 /** The capture middleware for one PaprDb instance (its own runtime; no module state). */
@@ -248,7 +267,8 @@ export function createCaptureMiddleware(runtime: SyncRuntime): Middleware<DBCore
 			};
 			return {
 				// Every readwrite transaction on a synced table also covers the
-				// bookkeeping stores, so meta + clock commit (or abort) with the write.
+				// bookkeeping stores, so meta + clock commit or roll back with the
+				// write; if capture fails after the write, it aborts the transaction.
 				transaction: (stores, mode, options) =>
 					down.transaction(
 						mode === 'readwrite' && stores.some(isSyncedTable)
