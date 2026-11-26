@@ -1,5 +1,5 @@
 import { db } from './db';
-import { deleteTree, readBlob, writeBlob } from './opfs';
+import { deleteBlob, deleteTree, readBlob, writeBlob } from './opfs';
 import { newDiagramId, type DiagramId, type DiagramRecord } from '$lib/shared/types';
 
 /**
@@ -21,6 +21,7 @@ export async function saveScene(input: {
 	const sceneRef = `diagrams/${id}/scene`;
 	const thumbnailRef = `diagrams/${id}/thumbnail`;
 
+	const previous = await db.diagrams.get(id);
 	await writeBlob(sceneRef, input.scene);
 	if (input.thumbnail) await writeBlob(thumbnailRef, input.thumbnail);
 
@@ -28,12 +29,16 @@ export async function saveScene(input: {
 		id,
 		ownerRef: input.ownerRef,
 		sceneRef,
-		thumbnail: input.thumbnail ? thumbnailRef : ((await db.diagrams.get(id))?.thumbnail ?? ''),
+		thumbnail: input.thumbnail ? thumbnailRef : (previous?.thumbnail ?? ''),
 		// Stamps every save so the orphan-GC can spare freshly-orphaned scenes
 		// (undo-safe grace window; FR-044 debt).
 		updatedAt: Date.now()
 	};
 	await db.diagrams.put(record);
+	// Drop superseded versioned blobs (e.g. from a synced-in scene) now the fixed paths are current.
+	if (previous?.sceneRef && previous.sceneRef !== sceneRef) await deleteBlob(previous.sceneRef);
+	if (input.thumbnail && previous?.thumbnail && previous.thumbnail !== thumbnailRef)
+		await deleteBlob(previous.thumbnail);
 	return record;
 }
 
