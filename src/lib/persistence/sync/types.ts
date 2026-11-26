@@ -1,0 +1,55 @@
+export type Hlc = string & { __brand: 'Hlc' };
+
+export const SYNCED_TABLES = [
+	'projects',
+	'documents',
+	'snapshots',
+	'folders',
+	'settings',
+	'diagrams',
+	'assets'
+] as const;
+export type SyncedTable = (typeof SYNCED_TABLES)[number];
+
+/** One merge unit's value + the clock of its last write. `absent` = the unit was removed (e.g. a metadata key). */
+export interface FieldValue {
+	value?: unknown;
+	absent?: true;
+	clock: Hlc;
+}
+
+/** `seen` = the field clocks the deleting device had; `last` = the record's fields (projects only, for restore). */
+export interface DeleteMarker {
+	at: Hlc;
+	seen: Record<string, Hlc>;
+	last?: Record<string, FieldValue>;
+}
+
+/** The sync wire unit: a record's full state. `fields` is {} when `deleted` is set. */
+export interface RecordState {
+	table: SyncedTable;
+	pk: string;
+	fields: Record<string, FieldValue>;
+	deleted?: DeleteMarker;
+}
+
+export interface SyncMetaRecord {
+	table: SyncedTable;
+	pk: string;
+	clocks: Record<string, Hlc>;
+	/** documents only: the content clock this device last received from or pushed to the server. */
+	contentBase?: Hlc;
+	deleted?: DeleteMarker;
+	dirty: 0 | 1;
+}
+
+export interface SyncStateRecord {
+	key: string;
+	value: unknown;
+}
+
+export interface SyncRuntime {
+	deviceId: string;
+	now: () => number;
+	remoteApplyTx: WeakSet<object>;
+}
