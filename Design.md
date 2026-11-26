@@ -13,7 +13,7 @@
 
 ## 0. Product thesis
 
-A writer shouldn't need five tools — Docs for notes, Scrivener for books, Overleaf for typesetting, Excalidraw for diagrams, a corkboard app for planning. papr unifies them under one visual grammar, entirely local. *Your words never leave this machine.*
+A writer shouldn't need five tools — Docs for notes, Scrivener for books, Overleaf for typesetting, Excalidraw for diagrams, a corkboard app for planning. papr unifies them under one visual grammar, local-first. *Your words stay on this machine unless you turn on encrypted sync to your other devices.*
 
 ---
 
