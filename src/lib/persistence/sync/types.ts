@@ -52,4 +52,9 @@ export interface SyncRuntime {
 	deviceId: string;
 	now: () => number;
 	remoteApplyTx: WeakSet<object>;
+	/**
+	 * The last clock this runtime issued (in-memory fast path, set by `openClock`).
+	 * The persisted syncState `hlc` stays authoritative: other tabs share the device id.
+	 */
+	lastHlc?: Hlc;
 }
