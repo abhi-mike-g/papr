@@ -12,7 +12,7 @@ import { fromFieldValues, toFieldValues } from './fields';
 import { deviceOfHlc, parseHlc } from './hlc';
 import { canonical, type MergeOutcome } from './merge';
 import { getMeta, getRow, placementOf, putRecord, type Row, type TxContext } from './apply-tx';
-import type { ConflictOrigin, DocumentId } from '$lib/shared/types';
+import type { ConflictOrigin, DocumentId, ProjectId } from '$lib/shared/types';
 import type { SyncedTable } from './types';
 
 export interface ConflictCopyRef {
@@ -59,22 +59,26 @@ function hash128(text: string): number[] {
 /**
  * The id of the conflict copy that keeps `documentId`'s losing content at
  * `clock`: its document, or (note copies) its project. Derived, not random —
- * the one deliberate exception to crypto.randomUUID() ids: two devices that
+ * the one deliberate exception to crypto.randomUUID() ids (FR-141, DR-013; see
+ * CLAUDE.md Coding Style): two devices that
  * each apply the same losing side (both pulled it before either pushed its
  * copy) create the SAME record, which then merges like any other, so one
  * losing edit is one copy on every device (design §5/§6.2). UUID-shaped
  * (version 8); synchronous because it runs inside the apply transaction.
  */
+export function conflictCopyId(documentId: string, clock: string, kind: 'document'): DocumentId;
+export function conflictCopyId(documentId: string, clock: string, kind: 'project'): ProjectId;
 export function conflictCopyId(
 	documentId: string,
 	clock: string,
 	kind: 'document' | 'project'
-): string {
+): DocumentId | ProjectId {
 	const hex = hash128(`papr-conflict-copy|${kind}|${documentId}|${clock}`)
 		.map((w) => w.toString(16).padStart(8, '0'))
 		.join('');
 	const variant = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
-	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+	const id = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+	return kind === 'document' ? (id as DocumentId) : (id as ProjectId);
 }
 
 const copySuffix = (n: number): string => (n === 1 ? ' (conflict copy)' : ` (conflict copy ${n})`);
