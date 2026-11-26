@@ -36,7 +36,7 @@ import { saveScene } from '../diagram-repo';
 import { applyRemoteStates } from './apply';
 import { markRemoteApply } from './capture';
 import { formatHlc, parseHlc } from './hlc';
-import { readRecordState } from './local-state';
+import { listDirty, markPushed, readRecordState } from './local-state';
 import type { SceneElement, SceneValue } from './scene-merge';
 import type { FieldValue, Hlc, RecordState, SyncMetaRecord, SyncedTable } from './types';
 import type { DocumentId, ProjectId } from '$lib/shared/types';
@@ -535,7 +535,7 @@ describe('applyRemoteStates (FR-141)', () => {
 			const p = await createProject({ name: 'Gone', type: 'book' });
 			const d1 = await createDocument({ projectId: p.id, title: 'Ch 1', type: 'chapter' });
 			const d2 = await createDocument({ projectId: p.id, title: 'Ch 2', type: 'chapter' });
-			await db.syncMeta.toCollection().modify({ dirty: 0 });
+			await markPushed(await listDirty()); // pushed: clean, contentBase advanced
 			const projectMarker: RecordState = {
 				table: 'projects',
 				pk: p.id,
@@ -621,7 +621,7 @@ describe('applyRemoteStates (FR-141)', () => {
 				title: 'Edited',
 				type: 'chapter'
 			});
-			await db.syncMeta.toCollection().modify({ dirty: 0 });
+			await markPushed(await listDirty()); // pushed: clean, contentBase advanced
 			const partSeen = (await mustMeta('documents', part.id)).clocks;
 			const cleanSeen = (await mustMeta('documents', clean.id)).clocks;
 			const editedSeen = (await mustMeta('documents', edited.id)).clocks;
@@ -658,6 +658,87 @@ describe('applyRemoteStates (FR-141)', () => {
 
 			expect(await db.projects.get(p.id)).toMatchObject({ name: 'Gone' });
 			expect(await listDocumentsByProject(p.id)).toHaveLength(1);
+		});
+
+		/** The clocks a deleter that had seen `state` records as its marker's `seen`. */
+		const seenOf = (state: RecordState): Record<string, Hlc> =>
+			Object.fromEntries(Object.entries(state.fields).map(([u, f]) => [u, f.clock]));
+
+		/** Book with binder folder Part > X, all pushed; the deleter's pre-delete edit of X. */
+		async function partWithChild() {
+			const p = await createProject({ name: 'P', type: 'book' });
+			const part = await createDocument({ projectId: p.id, title: 'Part', type: 'folder' });
+			const x = await createDocument({
+				projectId: p.id,
+				parentId: part.id,
+				title: 'X',
+				type: 'chapter'
+			});
+			await markPushed(await listDirty()); // pushed: clean, contentBase advanced
+			const remoteX = withFields(await stateOf('documents', x.id), {
+				content: fv(pmDoc('edited before the delete'), rc())
+			});
+			const partMarker = marker(
+				'documents',
+				part.id,
+				(await mustMeta('documents', part.id)).clocks
+			);
+			return { part, x, remoteX, partMarker };
+		}
+
+		it("R17 (F2): a clean child arriving live with its parent's marker is not moved", async () => {
+			// The deleter edited X and pushed it, then deleted Part: Part's marker went in
+			// one push and X's in a later one, so X's pre-delete state shares Part's batch.
+			const { part, x, remoteX, partMarker } = await partWithChild();
+			const placementBefore = (await mustMeta('documents', x.id)).clocks.placement;
+
+			await applyRemoteStates([remoteX, partMarker]);
+
+			expect(await db.documents.get(part.id)).toBeUndefined();
+			expect(await db.documents.get(x.id)).toMatchObject({
+				parentId: part.id,
+				content: pmDoc('edited before the delete')
+			});
+			const m = await mustMeta('documents', x.id);
+			expect(m.clocks.placement).toBe(placementBefore); // not re-stamped
+			expect(m.dirty).toBe(0);
+
+			await applyRemoteStates([marker('documents', x.id, seenOf(remoteX))]);
+
+			expect(await db.documents.get(x.id)).toBeUndefined();
+			expect(await db.documents.get(part.id)).toBeUndefined();
+			expect((await mustMeta('documents', x.id)).deleted).toBeDefined();
+		});
+
+		it('R17 (F2): an arriving child with an unpushed local edit still moves to root', async () => {
+			const { x, remoteX, partMarker } = await partWithChild();
+			await updateDocument(x.id, { status: 'drafting' }); // unpushed: the deleter never saw it
+
+			await applyRemoteStates([remoteX, partMarker]);
+
+			expect(await db.documents.get(x.id)).toMatchObject({
+				parentId: null,
+				status: 'drafting',
+				content: pmDoc('edited before the delete')
+			});
+		});
+
+		it("R17 (F1): a clean document arriving live with its project's marker restores nothing", async () => {
+			const { p, d1, projectMarker } = await cleanBook();
+			const remoteD1 = withFields(await stateOf('documents', d1.id), {
+				content: fv(pmDoc('edited before the delete'), rc())
+			});
+
+			await applyRemoteStates([remoteD1, projectMarker]);
+
+			expect(await db.projects.get(p.id)).toBeUndefined();
+			expect((await db.documents.get(d1.id))?.content).toEqual(pmDoc('edited before the delete'));
+			expect((await mustMeta('documents', d1.id)).dirty).toBe(0);
+
+			await applyRemoteStates([marker('documents', d1.id, seenOf(remoteD1))]);
+
+			expect(await db.documents.get(d1.id)).toBeUndefined();
+			expect(await db.projects.get(p.id)).toBeUndefined();
 		});
 	});
 

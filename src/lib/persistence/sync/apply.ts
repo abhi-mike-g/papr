@@ -127,10 +127,12 @@ function noteDeleted(batch: Batch, table: SyncedTable, pk: string, row: Row | un
 		cleanup.deletedAssets.push({ pk, blobRef: row.blobRef });
 }
 
-function noteLive(batch: Batch, table: SyncedTable, pk: string, before: Row | undefined, row: Row) {
+function noteLive(batch: Batch, remote: RecordState, before: Row | undefined, row: Row): void {
+	const { table, pk } = remote;
 	if (table === 'projects') batch.facts.liveProjects.add(pk);
 	if (table !== 'documents') return;
 	batch.facts.liveDocs.add(pk);
+	if (!remote.deleted) batch.facts.arrivedLive.add(pk);
 	const prior = before ? placementOf(before) : null;
 	if (!prior || prior.parentId !== placementOf(row).parentId) batch.facts.movedDocs.set(pk, prior);
 }
@@ -152,6 +154,8 @@ async function applyOne(batch: Batch, remote: RecordState): Promise<void> {
 		external = { blob: null }; // present in OPFS; only its clock takes part in the merge
 	}
 
+	if (remote.deleted && (table === 'documents' || table === 'projects'))
+		batch.facts.markersIn.add(`${table}:${pk}`);
 	const local = stateFromRowAndMeta(table, pk, row, meta, external);
 	const {
 		state: merged,
@@ -199,7 +203,7 @@ async function applyOne(batch: Batch, remote: RecordState): Promise<void> {
 			batch.cleanup.replacedRefs.set(pk, old);
 		}
 	}
-	noteLive(batch, table, pk, live ? row : undefined, next);
+	noteLive(batch, remote, live ? row : undefined, next);
 
 	if (table === 'documents' && loser) {
 		const copy = await createConflictCopy(batch, next, loser);

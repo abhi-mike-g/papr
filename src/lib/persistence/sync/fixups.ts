@@ -21,12 +21,12 @@ import {
 
 /** What one batch did, for the fix-ups to inspect (record ids). */
 export interface BatchFacts {
-	/**
-	 * Documents this batch left live: received live (the server keeps only each
-	 * record's latest state, so it is live there), kept against a delete marker,
-	 * or created as a conflict copy.
-	 */
+	/** Documents this batch left live (received live, kept against a marker, conflict copies): F1/F2 candidates. */
 	liveDocs: Set<string>;
+	/** Documents whose incoming state in this batch was live (not a marker). */
+	arrivedLive: Set<string>;
+	/** `table:pk` of the documents and projects whose incoming state in this batch was a delete marker. */
+	markersIn: Set<string>;
 	/** Projects live after the batch's writes. */
 	liveProjects: Set<string>;
 	/** Documents whose parent this batch changed → their placement before (null: not live before). */
@@ -40,6 +40,8 @@ export interface BatchFacts {
 export function emptyFacts(): BatchFacts {
 	return {
 		liveDocs: new Set(),
+		arrivedLive: new Set(),
+		markersIn: new Set(),
 		liveProjects: new Set(),
 		movedDocs: new Map(),
 		deletedDocs: new Set(),
@@ -49,16 +51,24 @@ export function emptyFacts(): BatchFacts {
 }
 
 /**
- * The documents F1/F2 may act for (R14: a delete loses only to edits it had not
- * seen): the batch's live documents, plus those of `local` with unpushed edits.
- * A clean local document is left alone: its own delete marker may simply be on
- * a later pull page, and acting for it would resurrect what the deleter removed.
+ * May F1/F2 act for live document `pk`, whose project or parent `holder`
+ * (`table:pk`) is deleted? A delete loses only to edits it had not seen (R14), and
+ * acting re-stamps, so acting for a document the deleter did delete resurrects it.
+ * - Unpushed local state (`dirty`): yes. This includes a document kept against an
+ *   incoming marker (its merge never equals the marker) and a conflict copy.
+ * - Arrived live in this batch, clean: only if the holder's marker did NOT arrive
+ *   in this same batch (R17). A deleter may push its cascade over several pushes
+ *   (listDirty caps each one), so a live state sharing a batch with the holder's
+ *   marker can predate the delete while its own marker is still on its way. Pull
+ *   pages are seq-ordered: a pre-delete state arrives in an earlier batch (holder
+ *   still live, no fix-up) or in the marker's batch (excluded here). A live
+ *   arrival whose holder was deleted earlier (the marker is local) is an edit or a
+ *   creation that delete never saw: rescued.
+ * - Clean and not in this batch: no. Its own marker may be on a later page.
  */
-async function survivors(facts: BatchFacts, local: Iterable<string>): Promise<Set<string>> {
-	const docs = new Set(facts.liveDocs);
-	for (const id of local)
-		if (!docs.has(id) && (await getMeta('documents', id))?.dirty === 1) docs.add(id);
-	return docs;
+async function mayActFor(facts: BatchFacts, pk: string, holder: string): Promise<boolean> {
+	if ((await getMeta('documents', pk))?.dirty === 1) return true;
+	return facts.arrivedLive.has(pk) && !facts.markersIn.has(holder);
 }
 
 /** A record is gone for a fix-up only when it carries a delete marker (unknown = not arrived yet). */
@@ -93,19 +103,15 @@ export async function refuseEmbedMarkers(
 
 /** F1: a surviving document whose project is deleted restores the project from the marker's `last`. */
 async function restoreProjects(ctx: TxContext, facts: BatchFacts): Promise<void> {
-	const local: string[] = [];
+	const docs = new Set(facts.liveDocs);
 	for (const pid of facts.deletedProjects)
-		local.push(...(await db.documents.where('projectId').equals(pid).primaryKeys()));
-	const docs = await survivors(facts, local);
-	const checked = new Set<string>();
+		for (const id of await db.documents.where('projectId').equals(pid).primaryKeys()) docs.add(id);
 	for (const id of docs) {
 		const pid = (await getRow('documents', id))?.projectId;
-		if (typeof pid !== 'string' || checked.has(pid)) continue;
-		checked.add(pid);
-		if (await getRow('projects', pid)) continue;
+		if (typeof pid !== 'string' || (await getRow('projects', pid))) continue;
 		// No marker (the project has not arrived yet) or no `last`: leave the document alone.
 		const last = (await getMeta('projects', pid))?.deleted?.last;
-		if (!last) continue;
+		if (!last || !(await mayActFor(facts, id, `projects:${pid}`))) continue;
 		const values: Row = {};
 		for (const [unit, f] of Object.entries(last)) if (!f.absent) values[unit] = f.value;
 		await restampRecord(ctx, 'projects', pid, fromFieldValues('projects', pid, values), 'all');
@@ -157,14 +163,15 @@ async function dropCyclicMoves(ctx: TxContext, facts: BatchFacts): Promise<void>
 
 /** F2: a surviving document whose parent is a deleted document moves to the binder root. */
 async function rehomeOrphanedChildren(ctx: TxContext, facts: BatchFacts): Promise<void> {
-	const local: string[] = [];
+	const docs = new Set(facts.liveDocs);
 	for (const id of facts.deletedDocs)
-		local.push(...(await db.documents.where('parentId').equals(id).primaryKeys()));
-	const docs = await survivors(facts, local);
+		for (const child of await db.documents.where('parentId').equals(id).primaryKeys())
+			docs.add(child);
 	for (const pk of docs) {
 		const row = await getRow('documents', pk);
 		const parentId = row?.parentId;
 		if (!row || typeof parentId !== 'string' || !(await isDeleted('documents', parentId))) continue;
+		if (!(await mayActFor(facts, pk, `documents:${parentId}`))) continue;
 		const order = await nextRootOrder(row.projectId, pk);
 		await restampRecord(ctx, 'documents', pk, { ...row, parentId: null, order }, ['placement']);
 	}
