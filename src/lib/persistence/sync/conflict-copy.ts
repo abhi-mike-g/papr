@@ -35,12 +35,20 @@ export interface CopyResult {
 	projectId?: string;
 }
 
-const SUFFIX = ' (conflict copy)';
+const copySuffix = (n: number): string => (n === 1 ? ' (conflict copy)' : ` (conflict copy ${n})`);
 
-/** `main.typ` → `main (conflict copy).typ`; a name without an extension gets the suffix. */
-export function typesetCopyTitle(title: string): string {
-	const dot = title.lastIndexOf('.');
-	return dot > 0 ? `${title.slice(0, dot)}${SUFFIX}${title.slice(dot)}` : `${title}${SUFFIX}`;
+/**
+ * The first free name among `<name> (conflict copy)`, `<name> (conflict copy 2)`, …
+ * For a typeset file the suffix goes before the extension (`main (conflict copy 2).typ`);
+ * a name without an extension gets it at the end.
+ */
+export function conflictCopyName(name: string, taken: Set<unknown>, typeset = false): string {
+	const dot = typeset ? name.lastIndexOf('.') : -1;
+	const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+	for (let n = 1; ; n++) {
+		const candidate = `${stem}${copySuffix(n)}${ext}`;
+		if (!taken.has(candidate)) return candidate;
+	}
 }
 
 function isOrigin(metadata: unknown, origin: ConflictOrigin): boolean {
@@ -57,13 +65,6 @@ function isOrigin(metadata: unknown, origin: ConflictOrigin): boolean {
 	);
 }
 
-/** One copy per (document, losing clock): a re-detected conflict never piles up copies. */
-async function copyExists(projectId: string, origin: ConflictOrigin): Promise<boolean> {
-	const docs = projectId ? await db.documents.where('projectId').equals(projectId).toArray() : [];
-	if (docs.some((d) => isOrigin(d.metadata, origin))) return true;
-	return (await db.projects.toArray()).some((p) => isOrigin(p.metadata, origin));
-}
-
 /** The owning project as stored, else as its delete marker last saw it; undefined when unknown. */
 async function owningProject(projectId: string): Promise<Row | undefined> {
 	if (!projectId) return undefined;
@@ -77,13 +78,13 @@ async function owningProject(projectId: string): Promise<Row | undefined> {
 }
 
 /** Midway between the original and its next sibling (+0.5 when it is the last one). */
-async function siblingOrder(original: Row): Promise<number> {
-	const { parentId, order } = placementOf(original);
-	const docs = await db.documents.where('projectId').equals(String(original.projectId)).toArray();
+function siblingOrder(original: Row, siblings: Row[]): number {
+	const { order } = placementOf(original);
 	let next: number | undefined;
-	for (const d of docs) {
-		if (d.id === original.id || (d.parentId ?? null) !== parentId || d.order <= order) continue;
-		if (next === undefined || d.order < next) next = d.order;
+	for (const d of siblings) {
+		const o = placementOf(d).order;
+		if (d.id === original.id || o <= order) continue;
+		if (next === undefined || o < next) next = o;
 	}
 	return next === undefined ? order + 0.5 : (order + next) / 2;
 }
@@ -108,9 +109,10 @@ async function noteCopy(
 	original: Row,
 	project: Row,
 	content: unknown,
-	origin: ConflictOrigin
+	origin: ConflictOrigin,
+	projectNames: Set<unknown>
 ): Promise<CopyResult> {
-	const name = `${String(project.name ?? original.title ?? '')}${SUFFIX}`;
+	const name = conflictCopyName(String(project.name ?? original.title ?? ''), projectNames);
 	const metadata = typeof project.metadata === 'object' && project.metadata ? project.metadata : {};
 	const now = Date.now();
 	const projectRow: Row = {
@@ -148,7 +150,9 @@ async function noteCopy(
  * a conflict copy placed by the owning project's type: a sibling document
  * (book, or unknown/orphan project), a sibling typeset file renamed
  * `<stem> (conflict copy)<ext>` (never the entry file), or a new note project.
- * Returns undefined when nothing would be kept (same content) or the copy exists.
+ * Names are unique among the siblings (all projects, for a note): `(conflict copy 2)`, …
+ * Returns undefined when nothing would be kept (same content) or the copy exists:
+ * one copy per (document, losing clock), so a re-detected conflict never piles up.
  */
 export async function createConflictCopy(
 	ctx: TxContext,
@@ -164,19 +168,28 @@ export async function createConflictCopy(
 		at: parseHlc(loser.clock).ms
 	};
 	const projectId = typeof original.projectId === 'string' ? original.projectId : '';
-	if (await copyExists(projectId, origin)) return undefined;
+	const docs = projectId
+		? await db.table<Row, string>('documents').where('projectId').equals(projectId).toArray()
+		: [];
+	const projects = await db.table<Row, string>('projects').toArray();
+	if ([...docs, ...projects].some((r) => isOrigin(r.metadata, origin))) return undefined;
 
 	const project = await owningProject(projectId);
-	if (project?.type === 'note') return noteCopy(ctx, original, project, loser.value, origin);
+	if (project?.type === 'note') {
+		const names = new Set(projects.map((p) => p.name));
+		return noteCopy(ctx, original, project, loser.value, origin, names);
+	}
 
-	const title = String(original.title ?? '');
+	const { parentId } = placementOf(original);
+	const siblings = docs.filter((d) => placementOf(d).parentId === parentId);
 	const typeset = project?.type === 'typst' || project?.type === 'latex';
+	const titles = new Set(siblings.map((d) => d.title));
 	const row: Row = {
 		id: newDocumentId(),
 		projectId: original.projectId,
-		parentId: placementOf(original).parentId,
-		order: await siblingOrder(original),
-		title: typeset ? typesetCopyTitle(title) : `${title}${SUFFIX}`,
+		parentId,
+		order: siblingOrder(original, siblings),
+		title: conflictCopyName(String(original.title ?? ''), titles, typeset),
 		type: original.type,
 		...(original.engine !== undefined ? { engine: original.engine } : {}),
 		content: loser.value,

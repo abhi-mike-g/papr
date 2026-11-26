@@ -373,6 +373,72 @@ describe('applyRemoteStates (FR-141)', () => {
 		});
 	});
 
+	describe('R15: unique conflict copy names', () => {
+		it('two conflicts on one typeset file get distinct names', async () => {
+			const p = await createProject({ name: 'Paper', type: 'typst' });
+			const main = await createDocument({
+				projectId: p.id,
+				title: 'main.typ',
+				type: 'typeset-file',
+				engine: 'typst',
+				content: '= Hello'
+			});
+			await saveContent(main.id, '= Local 1');
+			const first = await applyRemoteStates([
+				withFields(await stateOf('documents', main.id), { content: fv('= Remote 1', rc()) })
+			]);
+			await saveContent(main.id, '= Local 2');
+			const second = await applyRemoteStates([
+				withFields(await stateOf('documents', main.id), {
+					content: fv('= Remote 2', rc(120_000))
+				})
+			]);
+
+			const copies = [...first.conflictCopies, ...second.conflictCopies];
+			expect(copies).toHaveLength(2);
+			const rows = await Promise.all(copies.map((c) => db.documents.get(c.pk as DocumentId)));
+			expect(rows.map((r) => [r?.title, r?.content])).toEqual([
+				['main (conflict copy).typ', '= Local 1'],
+				['main (conflict copy 2).typ', '= Local 2']
+			]);
+		});
+
+		it('a book copy name is unique among its siblings', async () => {
+			const p = await createProject({ name: 'Book', type: 'book' });
+			const ch = await createDocument({ projectId: p.id, title: 'Chapter 3', type: 'chapter' });
+			await createDocument({
+				projectId: p.id,
+				title: 'Chapter 3 (conflict copy)',
+				type: 'chapter'
+			});
+			await saveContent(ch.id, pmDoc('local'));
+
+			const res = await applyRemoteStates([
+				withFields(await stateOf('documents', ch.id), { content: fv(pmDoc('remote'), rc()) })
+			]);
+
+			expect((await db.documents.get(res.conflictCopies[0].pk as DocumentId))?.title).toBe(
+				'Chapter 3 (conflict copy 2)'
+			);
+		});
+
+		it('a note copy project name is unique among all projects', async () => {
+			const p = await createProject({ name: 'Idea', type: 'note' });
+			const d = await createDocument({ projectId: p.id, title: 'Idea', type: 'note' });
+			await createProject({ name: 'Idea (conflict copy)', type: 'book' });
+			await saveContent(d.id, pmDoc('local'));
+
+			const res = await applyRemoteStates([
+				withFields(await stateOf('documents', d.id), { content: fv(pmDoc('remote'), rc()) })
+			]);
+
+			const copy = await db.projects.get(res.conflictCopies[0].pk as ProjectId);
+			expect(copy?.name).toBe('Idea (conflict copy 2)');
+			const docs = await listDocumentsByProject(copy!.id);
+			expect(docs[0].title).toBe('Idea (conflict copy 2)');
+		});
+	});
+
 	it('remote delete marker deletes the row', async () => {
 		const p = await createProject({ name: 'P', type: 'book' });
 		const d = await createDocument({ projectId: p.id, title: 'A', type: 'chapter' });
@@ -463,6 +529,138 @@ describe('applyRemoteStates (FR-141)', () => {
 		expect((await mustMeta('projects', p.id)).deleted).toBeUndefined();
 	});
 
+	describe('R14: split cascades leave clean documents alone', () => {
+		/** A book project with two chapters, everything pushed (clean). */
+		async function cleanBook() {
+			const p = await createProject({ name: 'Gone', type: 'book' });
+			const d1 = await createDocument({ projectId: p.id, title: 'Ch 1', type: 'chapter' });
+			const d2 = await createDocument({ projectId: p.id, title: 'Ch 2', type: 'chapter' });
+			await db.syncMeta.toCollection().modify({ dirty: 0 });
+			const projectMarker: RecordState = {
+				table: 'projects',
+				pk: p.id,
+				fields: {},
+				deleted: {
+					at: rc(),
+					seen: { ...(await mustMeta('projects', p.id)).clocks },
+					last: (await stateOf('projects', p.id)).fields
+				}
+			};
+			const seen1 = (await mustMeta('documents', d1.id)).clocks;
+			const seen2 = (await mustMeta('documents', d2.id)).clocks;
+			return { p, d1, d2, projectMarker, seen1, seen2 };
+		}
+
+		it('project marker first, document markers later: nothing is resurrected', async () => {
+			const { p, d1, d2, projectMarker, seen1, seen2 } = await cleanBook();
+			const before = await Promise.all([
+				db.documents.get(d1.id),
+				db.documents.get(d2.id),
+				meta('documents', d1.id),
+				meta('documents', d2.id)
+			]);
+
+			const first = await applyRemoteStates([projectMarker]);
+
+			expect(await db.projects.get(p.id)).toBeUndefined();
+			expect(
+				await Promise.all([
+					db.documents.get(d1.id),
+					db.documents.get(d2.id),
+					meta('documents', d1.id),
+					meta('documents', d2.id)
+				])
+			).toEqual(before); // untouched: not moved, not re-stamped, still dirty 0
+			expect(first.changed).toEqual([{ table: 'projects', pk: p.id }]);
+
+			await applyRemoteStates([
+				marker('documents', d1.id, seen1),
+				marker('documents', d2.id, seen2)
+			]);
+
+			expect(await db.documents.get(d1.id)).toBeUndefined();
+			expect(await db.documents.get(d2.id)).toBeUndefined();
+			expect(await db.projects.get(p.id)).toBeUndefined();
+			expect((await mustMeta('projects', p.id)).deleted).toBeDefined();
+		});
+
+		it('an unpushed local edit restores the project; clean siblings still go', async () => {
+			const { p, d1, d2, projectMarker, seen1, seen2 } = await cleanBook();
+			await saveContent(d2.id, pmDoc('unpushed')); // dirty: the deleter cannot have seen it
+			const d1Meta = await mustMeta('documents', d1.id);
+
+			await applyRemoteStates([projectMarker]);
+
+			expect(await db.projects.get(p.id)).toMatchObject({ name: 'Gone' });
+			expect((await mustMeta('projects', p.id)).deleted).toBeUndefined();
+			expect((await db.documents.get(d2.id))?.content).toEqual(pmDoc('unpushed'));
+			expect(await mustMeta('documents', d1.id)).toEqual(d1Meta); // clean sibling untouched
+
+			await applyRemoteStates([
+				marker('documents', d1.id, seen1),
+				marker('documents', d2.id, seen2)
+			]);
+
+			expect(await db.documents.get(d1.id)).toBeUndefined();
+			expect((await db.documents.get(d2.id))?.content).toEqual(pmDoc('unpushed'));
+			expect(await db.projects.get(p.id)).toBeDefined();
+		});
+
+		it('F2: a binder folder marker first leaves clean children; a dirty child moves to root', async () => {
+			const p = await createProject({ name: 'P', type: 'book' });
+			const part = await createDocument({ projectId: p.id, title: 'Part', type: 'folder' });
+			const clean = await createDocument({
+				projectId: p.id,
+				parentId: part.id,
+				title: 'Clean',
+				type: 'chapter'
+			});
+			const edited = await createDocument({
+				projectId: p.id,
+				parentId: part.id,
+				title: 'Edited',
+				type: 'chapter'
+			});
+			await db.syncMeta.toCollection().modify({ dirty: 0 });
+			const partSeen = (await mustMeta('documents', part.id)).clocks;
+			const cleanSeen = (await mustMeta('documents', clean.id)).clocks;
+			const editedSeen = (await mustMeta('documents', edited.id)).clocks;
+			await saveContent(edited.id, pmDoc('unpushed'));
+			const cleanBefore = [await db.documents.get(clean.id), await meta('documents', clean.id)];
+
+			await applyRemoteStates([marker('documents', part.id, partSeen)]);
+
+			expect([await db.documents.get(clean.id), await meta('documents', clean.id)]).toEqual(
+				cleanBefore
+			);
+			expect(await db.documents.get(edited.id)).toMatchObject({ parentId: null, order: 0 });
+
+			await applyRemoteStates([
+				marker('documents', clean.id, cleanSeen),
+				marker('documents', edited.id, editedSeen)
+			]);
+
+			expect(await db.documents.get(clean.id)).toBeUndefined();
+			expect(await db.documents.get(edited.id)).toMatchObject({
+				parentId: null,
+				content: pmDoc('unpushed')
+			});
+		});
+
+		it('a document the deleter never knew (arriving live) restores its project', async () => {
+			const p = await createProject({ name: 'Gone', type: 'book' });
+			await createDocument({ projectId: p.id, title: 'Known', type: 'chapter' });
+			await deleteProject(p.id);
+			const c = rc();
+			const unknown = liveState('documents', 'd-new', docState(p.id, 'Created elsewhere'), c);
+
+			await applyRemoteStates([unknown]);
+
+			expect(await db.projects.get(p.id)).toMatchObject({ name: 'Gone' });
+			expect(await listDocumentsByProject(p.id)).toHaveLength(1);
+		});
+	});
+
 	it('orphan document is stored and left alone', async () => {
 		const c = rc();
 		const doc = liveState('documents', 'd-early', docState('p-late', 'Early'), c);
@@ -485,6 +683,7 @@ describe('applyRemoteStates (FR-141)', () => {
 	});
 
 	it('F2: child of a deleted binder folder moves to root', async () => {
+		// The child was created here and never pushed (dirty), so the deleter cannot have seen it.
 		const p = await createProject({ name: 'P', type: 'book' });
 		await createDocument({ projectId: p.id, title: 'Intro', type: 'chapter' });
 		const part = await createDocument({ projectId: p.id, title: 'Part', type: 'folder' });
