@@ -35,6 +35,7 @@ import { addAsset } from '../asset-repo';
 import { saveScene } from '../diagram-repo';
 import { applyRemoteStates } from './apply';
 import { markRemoteApply } from './capture';
+import { conflictCopyId } from './conflict-copy';
 import { formatHlc, parseHlc } from './hlc';
 import { listDirty, markPushed, readRecordState } from './local-state';
 import type { SceneElement, SceneValue } from './scene-merge';
@@ -370,6 +371,99 @@ describe('applyRemoteStates (FR-141)', () => {
 			expect((await mustMeta('documents', docs[0].id)).dirty).toBe(1);
 			// The original keeps its single document.
 			expect(await listDocumentsByProject(p.id)).toHaveLength(1);
+		});
+	});
+
+	describe('one copy per losing edit, across devices', () => {
+		it('the copy id is derived from the document and the losing clock', async () => {
+			const p = await createProject({ name: 'Book', type: 'book' });
+			const ch = await createDocument({ projectId: p.id, title: 'Chapter', type: 'chapter' });
+			await saveContent(ch.id, pmDoc('local'));
+			const local = await stateOf('documents', ch.id);
+
+			const res = await applyRemoteStates([
+				withFields(local, { content: fv(pmDoc('remote'), rc()) })
+			]);
+
+			const loser = local.fields.content.clock;
+			expect(res.conflictCopies).toEqual([
+				{ table: 'documents', pk: conflictCopyId(ch.id, loser, 'document'), of: ch.id }
+			]);
+			expect(conflictCopyId(ch.id, loser, 'document')).toMatch(
+				/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+			);
+			expect(conflictCopyId(ch.id, loser, 'project')).not.toBe(
+				conflictCopyId(ch.id, loser, 'document')
+			);
+			expect(conflictCopyId(ch.id, rc(), 'document')).not.toBe(
+				conflictCopyId(ch.id, loser, 'document')
+			);
+		});
+
+		it('a note copy derives both its project and its document id', async () => {
+			const p = await createProject({ name: 'Idea', type: 'note' });
+			const d = await createDocument({ projectId: p.id, title: 'Idea', type: 'note' });
+			await saveContent(d.id, pmDoc('local'));
+			const local = await stateOf('documents', d.id);
+
+			const res = await applyRemoteStates([
+				withFields(local, { content: fv(pmDoc('remote'), rc()) })
+			]);
+
+			const loser = local.fields.content.clock;
+			const projectId = conflictCopyId(d.id, loser, 'project');
+			expect(res.conflictCopies).toEqual([{ table: 'projects', pk: projectId, of: d.id }]);
+			const docs = await listDocumentsByProject(projectId as ProjectId);
+			expect(docs.map((x) => x.id)).toEqual([conflictCopyId(d.id, loser, 'document')]);
+		});
+
+		it("another device's copy of the same losing edit merges into this one", async () => {
+			const p = await createProject({ name: 'Book', type: 'book' });
+			const ch = await createDocument({ projectId: p.id, title: 'Chapter', type: 'chapter' });
+			await saveContent(ch.id, pmDoc('local'));
+			const local = await stateOf('documents', ch.id);
+			const res = await applyRemoteStates([
+				withFields(local, { content: fv(pmDoc('remote'), rc()) })
+			]);
+			const mine = await stateOf('documents', res.conflictCopies[0].pk);
+
+			// The other device made the same copy (same id) at its own clock.
+			const theirs = rc();
+			const other: RecordState = {
+				...mine,
+				fields: Object.fromEntries(
+					Object.entries(mine.fields).map(([k, f]) => [k, { ...f, clock: theirs }])
+				)
+			};
+			const again = await applyRemoteStates([other]);
+
+			expect(again.conflictCopies).toEqual([]);
+			const copies = (await listDocumentsByProject(p.id)).filter((x) => x.metadata?.conflictOf);
+			expect(copies.map((x) => [x.id, x.content])).toEqual([[mine.pk, pmDoc('local')]]);
+		});
+
+		it('a copy deleted here is not made again for the same losing edit', async () => {
+			const p = await createProject({ name: 'Book', type: 'book' });
+			const ch = await createDocument({ projectId: p.id, title: 'Chapter', type: 'chapter' });
+			await saveContent(ch.id, pmDoc('local'));
+			const local = await stateOf('documents', ch.id);
+			const rowBefore = await db.documents.get(ch.id);
+			const metaBefore = await mustMeta('documents', ch.id);
+			const remote = withFields(local, { content: fv(pmDoc('remote'), rc()) });
+			const first = await applyRemoteStates([remote]);
+			await deleteDocument(first.conflictCopies[0].pk as DocumentId);
+
+			// Re-detect the same conflict (same losing clock).
+			await db.transaction('rw', [db.documents, db.syncMeta, db.syncState], async (tx) => {
+				markRemoteApply(tx);
+				await db.documents.put(rowBefore!);
+				await db.syncMeta.put(metaBefore);
+			});
+			const again = await applyRemoteStates([remote]);
+
+			expect(again.conflictCopies).toEqual([]);
+			const copies = (await listDocumentsByProject(p.id)).filter((x) => x.metadata?.conflictOf);
+			expect(copies).toEqual([]);
 		});
 	});
 

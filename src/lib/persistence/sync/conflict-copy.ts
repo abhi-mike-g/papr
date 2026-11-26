@@ -1,21 +1,18 @@
 // Conflict copies (FR-141, design §5 + §6.2, INT-15): when one document's
 // content was edited on two devices, the losing version is written out as a
 // visible new record beside the original, so nothing typed is silently lost.
-// Only the device that applies the losing side creates it; a copy is an
-// ordinary new record (fresh id, fresh clocks, dirty) that syncs like any other.
-// Runs inside applyRemoteStates' transaction: IndexedDB only.
+// Only a device that applies the losing side creates it; a copy is an ordinary
+// new record (fresh clocks, dirty) that syncs like any other. Its id is derived
+// from its origin, so devices that each apply the same losing side make the
+// same record (conflictCopyId). Runs inside applyRemoteStates' transaction:
+// IndexedDB only.
 import { db } from '../db';
 import { freshMeta } from './capture';
 import { fromFieldValues, toFieldValues } from './fields';
 import { deviceOfHlc, parseHlc } from './hlc';
 import { canonical, type MergeOutcome } from './merge';
 import { getMeta, getRow, placementOf, putRecord, type Row, type TxContext } from './apply-tx';
-import {
-	newDocumentId,
-	newProjectId,
-	type ConflictOrigin,
-	type DocumentId
-} from '$lib/shared/types';
+import type { ConflictOrigin, DocumentId } from '$lib/shared/types';
 import type { SyncedTable } from './types';
 
 export interface ConflictCopyRef {
@@ -33,6 +30,51 @@ export interface CopyResult {
 	documentId: string;
 	/** A note copy's new project id. */
 	projectId?: string;
+}
+
+/** cyrb128 (public domain, bryc): a fast 128-bit string hash. Not cryptographic. */
+function hash128(text: string): number[] {
+	let h1 = 1779033703;
+	let h2 = 3144134277;
+	let h3 = 1013904242;
+	let h4 = 2773480762;
+	for (let i = 0; i < text.length; i++) {
+		const k = text.charCodeAt(i);
+		h1 = h2 ^ Math.imul(h1 ^ k, 597399067);
+		h2 = h3 ^ Math.imul(h2 ^ k, 2869860233);
+		h3 = h4 ^ Math.imul(h3 ^ k, 951274213);
+		h4 = h1 ^ Math.imul(h4 ^ k, 2716044179);
+	}
+	h1 = Math.imul(h3 ^ (h1 >>> 18), 597399067);
+	h2 = Math.imul(h4 ^ (h2 >>> 22), 2869860233);
+	h3 = Math.imul(h1 ^ (h3 >>> 17), 951274213);
+	h4 = Math.imul(h2 ^ (h4 >>> 19), 2716044179);
+	h1 ^= h2 ^ h3 ^ h4;
+	h2 ^= h1;
+	h3 ^= h1;
+	h4 ^= h1;
+	return [h1 >>> 0, h2 >>> 0, h3 >>> 0, h4 >>> 0];
+}
+
+/**
+ * The id of the conflict copy that keeps `documentId`'s losing content at
+ * `clock`: its document, or (note copies) its project. Derived, not random —
+ * the one deliberate exception to crypto.randomUUID() ids: two devices that
+ * each apply the same losing side (both pulled it before either pushed its
+ * copy) create the SAME record, which then merges like any other, so one
+ * losing edit is one copy on every device (design §5/§6.2). UUID-shaped
+ * (version 8); synchronous because it runs inside the apply transaction.
+ */
+export function conflictCopyId(
+	documentId: string,
+	clock: string,
+	kind: 'document' | 'project'
+): string {
+	const hex = hash128(`papr-conflict-copy|${kind}|${documentId}|${clock}`)
+		.map((w) => w.toString(16).padStart(8, '0'))
+		.join('');
+	const variant = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
+	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
 const copySuffix = (n: number): string => (n === 1 ? ' (conflict copy)' : ` (conflict copy ${n})`);
@@ -116,7 +158,7 @@ async function noteCopy(
 	const metadata = typeof project.metadata === 'object' && project.metadata ? project.metadata : {};
 	const now = Date.now();
 	const projectRow: Row = {
-		id: newProjectId(),
+		id: conflictCopyId(origin.documentId, origin.clock, 'project'),
 		name,
 		type: 'note',
 		folderId: project.folderId ?? null,
@@ -126,7 +168,7 @@ async function noteCopy(
 		metadata: { ...metadata, conflictOf: origin }
 	};
 	const docRow: Row = {
-		id: newDocumentId(),
+		id: conflictCopyId(origin.documentId, origin.clock, 'document'),
 		projectId: projectRow.id,
 		parentId: null,
 		order: 0,
@@ -151,8 +193,9 @@ async function noteCopy(
  * (book, or unknown/orphan project), a sibling typeset file renamed
  * `<stem> (conflict copy)<ext>` (never the entry file), or a new note project.
  * Names are unique among the siblings (all projects, for a note): `(conflict copy 2)`, …
- * Returns undefined when nothing would be kept (same content) or the copy exists:
- * one copy per (document, losing clock), so a re-detected conflict never piles up.
+ * Returns undefined when nothing would be kept (same content) or the copy exists
+ * or existed here: one copy per (document, losing clock), on every device, so a
+ * re-detected conflict never piles up.
  */
 export async function createConflictCopy(
 	ctx: TxContext,
@@ -173,6 +216,9 @@ export async function createConflictCopy(
 		: [];
 	const projects = await db.table<Row, string>('projects').toArray();
 	if ([...docs, ...projects].some((r) => isOrigin(r.metadata, origin))) return undefined;
+	// Made here already (by another device: same id), or made and deleted here: never again.
+	const copyId = conflictCopyId(documentId, loser.clock, 'document');
+	if ((await getRow('documents', copyId)) || (await getMeta('documents', copyId))) return undefined;
 
 	const project = await owningProject(projectId);
 	if (project?.type === 'note') {
@@ -185,7 +231,7 @@ export async function createConflictCopy(
 	const typeset = project?.type === 'typst' || project?.type === 'latex';
 	const titles = new Set(siblings.map((d) => d.title));
 	const row: Row = {
-		id: newDocumentId(),
+		id: copyId,
 		projectId: original.projectId,
 		parentId,
 		order: siblingOrder(original, siblings),
