@@ -528,6 +528,42 @@ function mulberry32(seed: number): () => number {
 	};
 }
 
+/** Every content `d` holds as an unpushed local edit (content clock ≠ contentBase). */
+async function unpushedEdits(d: Device): Promise<{ id: string; content: unknown }[]> {
+	const edits = [];
+	for (const doc of await d.db.documents.toArray()) {
+		const meta = await d.db.syncMeta.get(['documents', doc.id]);
+		if (meta && meta.clocks.content !== meta.contentBase)
+			edits.push({ id: doc.id, content: doc.content });
+	}
+	return edits;
+}
+
+/** Document `id`'s content on `d` and that of each of its conflict copies (sibling or note). */
+async function keptContents(d: Device, id: string): Promise<unknown[]> {
+	const noteCopies = new Set((await copyProjects(d, id)).map((p) => p.id as string));
+	return (await d.db.documents.toArray())
+		.filter(
+			(r) => r.id === id || originOf(r.metadata)?.documentId === id || noteCopies.has(r.projectId)
+		)
+		.map((r) => r.content);
+}
+
+/**
+ * syncCycle, then the per-cycle data-safety check (R20): every edit `d` had
+ * not pushed before the cycle is still on `d`, as the document's content or
+ * as the content of one of its conflict copies.
+ */
+async function checkedCycle(d: Device, transport: SyncTransport): Promise<CycleResult> {
+	const before = await unpushedEdits(d);
+	const res = await d.cycle.syncCycle(transport);
+	for (const e of before)
+		expect(await keptContents(d, e.id), `${d.name} kept its edit of ${e.id}`).toContainEqual(
+			e.content
+		);
+	return res;
+}
+
 interface PreState {
 	device: string;
 	content: unknown;
@@ -589,7 +625,9 @@ describe('three devices (FR-140, FR-141)', () => {
 			const skew: Record<string, number> = { A: 0, B: -5_000, C: 2_000 };
 			for (const d of all) d.setNow(() => wall + skew[d.name]);
 
-			// Docs are picked by a stable name (ids are random), so the seed reproduces.
+			// The seed fixes the operations, their order and every choice (docs are picked
+			// by a stable name, not by their random id). Record and device ids are still
+			// random, so clock ties and conflict outcomes can differ between runs.
 			const names = new Map<string, string>();
 			const book = await A.projects.createProject({ name: 'Book', type: 'book' });
 			for (const title of ['b0', 'b1', 'b2']) {
@@ -706,12 +744,15 @@ describe('three devices (FR-140, FR-141)', () => {
 				}
 			];
 
-			/** A cycle; sometimes another device syncs between its pull and its push. */
+			/** A checked cycle; sometimes another device syncs (checked) between its pull and push. */
 			const randomCycle = async () => {
 				const d = pick(all);
-				if (rand() >= 0.3) return void (await sync(d));
+				if (rand() >= 0.3) return void (await checkedCycle(d, server.transport()));
 				const other = pick(all.filter((x) => x !== d));
-				await d.cycle.syncCycle(racing(() => sync(other)));
+				await checkedCycle(
+					d,
+					racing(() => checkedCycle(other, server.transport()))
+				);
 			};
 
 			for (let n = 0; n < 30; n++) {
@@ -741,7 +782,7 @@ describe('three devices (FR-140, FR-141)', () => {
 				quiet = true;
 				for (const d of all) {
 					wall += 10;
-					const r = await sync(d);
+					const r = await checkedCycle(d, server.transport());
 					if (r.pushed > 0 || r.changed.length > 0) quiet = false;
 				}
 			}
