@@ -57,10 +57,24 @@ export interface ProjectLabel {
 	color: LabelColor;
 }
 
+/**
+ * Where a sync conflict copy came from (FR-141, INT-15): the original document,
+ * the losing content's clock, the device that wrote it and when (ms). Stored as
+ * `metadata.conflictOf` on a copy document, or on a note copy's project.
+ */
+export interface ConflictOrigin {
+	documentId: DocumentId;
+	clock: string;
+	deviceId: string;
+	at: number;
+}
+
 /** Small per-document view state (§5); optional and non-indexed. */
 export interface DocumentMetadata {
 	/** Corkboard freeform position (FR-072, SCR-10). */
 	corkboard?: { x: number; y: number };
+	/** Set on a sync conflict copy (FR-141). */
+	conflictOf?: ConflictOrigin;
 	[key: string]: unknown;
 }
 

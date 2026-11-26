@@ -17,7 +17,7 @@ vi.mock('../opfs', () => ({
 
 import { db } from '../db';
 import { createProject } from '../project-repo';
-import { createDocument, saveContent, deleteDocument } from '../document-repo';
+import { createDocument, saveContent, deleteDocument, updateDocument } from '../document-repo';
 import { addAsset } from '../asset-repo';
 import { saveScene } from '../diagram-repo';
 import { HLC_ZERO } from './hlc';
@@ -119,6 +119,21 @@ describe('local state read side (FR-140)', () => {
 		const m2 = await db.syncMeta.get(['documents', d.id]);
 		expect(m2!.dirty).toBe(0);
 		expect(m2!.contentBase).toBe(fresh.fields.content.clock as Hlc);
+	});
+
+	it('a removed unit reads as an absent tombstone, so markPushed can clear dirty', async () => {
+		const p = await createProject({ name: 'P', type: 'book' });
+		const d = await createDocument({ projectId: p.id, title: 'A', type: 'chapter' });
+		await updateDocument(d.id, { metadata: { corkboard: { x: 1, y: 2 } } });
+		await updateDocument(d.id, { metadata: {} });
+		const m = await db.syncMeta.get(['documents', d.id]);
+		const state = (await readRecordState('documents', d.id))!;
+		expect(state.fields['metadata.corkboard']).toEqual({
+			absent: true,
+			clock: m!.clocks['metadata.corkboard']
+		});
+		await markPushed([state]);
+		expect((await db.syncMeta.get(['documents', d.id]))!.dirty).toBe(0);
 	});
 
 	it('cursor defaults to 0 and persists', async () => {

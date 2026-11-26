@@ -9,7 +9,7 @@ const CURSOR_KEY = 'cursor';
 const EMPTY_SCENE = { scene: { elements: [] as unknown[] }, thumbnail: null };
 
 function clockOf(meta: SyncMetaRecord | undefined, unit: string): Hlc {
-	return meta?.clocks[unit] ?? HLC_ZERO;
+	return meta && Object.hasOwn(meta.clocks, unit) ? meta.clocks[unit] : HLC_ZERO;
 }
 
 async function readScene(record: Record<string, unknown>): Promise<unknown> {
@@ -28,30 +28,62 @@ async function readScene(record: Record<string, unknown>): Promise<unknown> {
 	return { scene, thumbnail: thumbBlob ? await thumbBlob.text() : null };
 }
 
+/**
+ * The values of a row's OPFS-held units: a diagram's `scene` (an empty scene when
+ * the blob is missing or invalid) and an asset's `blob` (omitted when missing).
+ */
+export async function readExternalUnits(
+	table: SyncedTable,
+	row: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+	if (table === 'diagrams') return { scene: await readScene(row) };
+	if (table === 'assets') {
+		const blob =
+			typeof row.blobRef === 'string' && row.blobRef ? await readBlob(row.blobRef) : null;
+		return blob ? { blob } : {};
+	}
+	return {};
+}
+
+/**
+ * A record's wire state from its row + meta, with no OPFS access (safe inside a
+ * transaction): `external` supplies the OPFS units' values. A unit the meta has
+ * a clock for but the row lacks was removed (e.g. a metadata key): it is an
+ * `absent` field at that clock, so an older remote value cannot bring it back.
+ */
+export function stateFromRowAndMeta(
+	table: SyncedTable,
+	pk: string,
+	row: unknown,
+	meta: SyncMetaRecord | undefined,
+	external: Record<string, unknown> = {}
+): RecordState | null {
+	if (meta?.deleted) return { table, pk, fields: {}, deleted: meta.deleted };
+	if (!row || typeof row !== 'object') return null;
+	const units = toFieldValues(table, row);
+	const externalUnits = EXTERNAL_UNITS[table] ?? [];
+	const fields: Record<string, FieldValue> = {};
+	for (const [unit, value] of Object.entries(units)) {
+		fields[unit] = { value, clock: clockOf(meta, unit) };
+	}
+	for (const [unit, clock] of Object.entries(meta?.clocks ?? {})) {
+		if (!Object.hasOwn(units, unit) && !externalUnits.includes(unit))
+			fields[unit] = { absent: true, clock };
+	}
+	for (const [unit, value] of Object.entries(external)) {
+		fields[unit] = { value, clock: clockOf(meta, unit) };
+	}
+	return { table, pk, fields };
+}
+
 /** This device's full state for one record, in wire format; null when unknown. */
 export async function readRecordState(table: SyncedTable, pk: string): Promise<RecordState | null> {
 	const meta = await db.syncMeta.get([table, pk]);
-	if (meta?.deleted) return { table, pk, fields: {}, deleted: meta.deleted };
+	if (meta?.deleted) return stateFromRowAndMeta(table, pk, undefined, meta);
 	const row: unknown = await db.table(table).get(pk);
 	if (!row || typeof row !== 'object') return null;
 	const record = row as Record<string, unknown>;
-
-	const fields: Record<string, FieldValue> = {};
-	for (const [unit, value] of Object.entries(toFieldValues(table, record))) {
-		fields[unit] = { value, clock: clockOf(meta, unit) };
-	}
-	for (const unit of EXTERNAL_UNITS[table] ?? []) {
-		if (table === 'diagrams') {
-			fields[unit] = { value: await readScene(record), clock: clockOf(meta, unit) };
-		} else if (table === 'assets') {
-			const blob =
-				typeof record.blobRef === 'string' && record.blobRef
-					? await readBlob(record.blobRef)
-					: null;
-			if (blob) fields[unit] = { value: blob, clock: clockOf(meta, unit) };
-		}
-	}
-	return { table, pk, fields };
+	return stateFromRowAndMeta(table, pk, record, meta, await readExternalUnits(table, record));
 }
 
 /** Records with unpushed changes, in wire format. */

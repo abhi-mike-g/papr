@@ -29,7 +29,7 @@ function own<T>(map: Record<string, T>, key: string): T | undefined {
 }
 
 /** JSON with object keys sorted (array order kept): equality that ignores key order. */
-function canonical(v: unknown): string {
+export function canonical(v: unknown): string {
 	return JSON.stringify(v, (_k, val: unknown) =>
 		val !== null && typeof val === 'object' && !Array.isArray(val)
 			? Object.fromEntries(Object.entries(val).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
