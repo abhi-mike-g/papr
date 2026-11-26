@@ -22,7 +22,7 @@ papr is built spec-first. Two companion docs are the source of truth; this file 
 - **Stack**: SvelteKit 2 + Svelte 5, TypeScript (strict), TipTap v3/ProseMirror, Dexie.js (IndexedDB) + OPFS + File System Access API, Tailwind CSS 4.
 - **Package manager / runtime**: bun.
 - **Build**: Vite (via SvelteKit), adapter-static for zero-server output.
-- **Target**: Browser-only PWA. No papr-operated backend for the MVP; local single-user use must never require any server (NFR-07). Optional additive services: the static LaTeX package store (DR-011); post-MVP, collaboration sync (DR-008).
+- **Target**: Browser-only PWA. No papr-operated backend for the MVP; local single-user use must never require any server (NFR-07). Optional additive services: the static LaTeX package store (DR-011); the encrypted cross-device sync server (DR-013), off until the user links a device; post-MVP, collaboration sync (DR-008).
 - **Framework note (DR-001)**: SvelteKit for a lean shell. React + ReactDOM ship ONLY for the lazy-loaded Excalidraw panel (Svelte wrapper via `createRoot`). Never pull React into the main bundle or use it elsewhere.
 
 ## Commands
@@ -50,7 +50,7 @@ Five project types; `/project/[id]` dispatches the `main` mode by `type`:
 `typst` and `latex` are **both shipped in v1** (DR-009), user-selectable, sharing one engine-agnostic typeset mode (SCR-05) behind a single `CompilerEngine` interface (DR-005). Engine chips switch the active engine; both are active. Build a real LaTeX compiler via **texlyre-busytex** (BusyTeX family, TeX Live 2026) in `latex-worker.ts` with the hybrid package strategy (DR-011). Only fall back to a disabled "coming soon" chip if LaTeX integration threatens the launch date (schedule risk only — licensing is settled, DR-011).
 
 ### Persistence — LAYERED, not IndexedDB-only (DR-003)
-Local-first means data must never silently vanish. Three layers, all behind repository modules in `src/lib/persistence/`. Components NEVER call Dexie/OPFS/FSA directly.
+Local-first means data must never silently vanish. Three layers (plus optional Layer 4, encrypted sync), all behind repository modules in `src/lib/persistence/`. Components NEVER call Dexie/OPFS/FSA directly.
 
 **Layer 1 — Structured data: Dexie.js (IndexedDB).** Small, queryable records:
 ```
@@ -65,6 +65,8 @@ snapshots  (id, documentId, content, createdAt, label)
 folders    (id, name, order)
 texCache   (path, tlVersion, size, fetchedAt, origin['bundle'|'fetch'])  // blob → OPFS; APP-GLOBAL
 settings   (key, value)
+syncState  (key, value)          // DEVICE-LOCAL, never synced: deviceId, hlc, cursor (DR-013)
+syncMeta   ([table+pk], dirty)   // per-record field clocks, content base, delete marker, dirty flag
 ```
 - `content` = **ProseMirror JSON** (rich-text docs) or **UTF-8 source** (typeset files: `.typ`/`.tex`). Never HTML.
 - `parentId` builds the binder tree; null = root. `order` sorts siblings.
@@ -74,7 +76,10 @@ settings   (key, value)
 - `documents.engine` is set on `typeset-file` records (`typst` or `latex`); ignored otherwise.
 - `diagrams.ownerRef` = a standalone diagram project id OR an `excalidrawEmbed` node id inside a document.
 - `texCache` is **app-global** (shared across all LaTeX projects), keyed by `path`+`tlVersion`; blobs in OPFS under `texlive/<tlVersion>/<path>` (DR-011). NOT per-project — distinct from `assets`. Accessed via `tex-cache-repo`. Holds *fetched long-tail* files only; the engine's bundled core preload lives in emscripten's `EM_PRELOAD_CACHE` (IndexedDB — the accepted exception, DR-011).
+- `syncMeta` holds per-record field clocks, `contentBase` (the content clock this device last received from or pushed to the server), the delete marker and `dirty`. **No outbox:** pending pushes are the rows with `dirty = 1`. Settings sync by **denylist**: every key except the device-local `latex.storeEndpoint` and `panes:*`. `texCache`, `syncState`, `syncMeta` are never tracked or synced (FR-140).
 - Schema evolution: TipTap Migrations API (content) + Dexie versioned migrations (records).
+
+**Layer 4 — Optional encrypted sync (DR-013).** Off until the user links a device. A DBCore middleware in `persistence/sync/` captures every write to the synced tables (always stamps per-field HLC clocks, sync on or off; FR-140); merge is per field, content conflicts keep a visible `(conflict copy)` beside the original (FR-141). Everything leaves the device encrypted client-side (AES-256-GCM, 12-word recovery phrase, PAKE link codes; FR-142/143) to papr's own server (`server/`, Bun + SQLite; FR-144); the server never sees plaintext (NFR-08). Crypto/engine live in `lib/sync/` and lazy-load (NFR-01); `lib/sync/` never touches Dexie/OPFS directly.
 
 **Layer 2 — Large binaries: OPFS.** PDFs, imported images, Typst font assets, Excalidraw scenes, thumbnails. Keep only a reference in the Dexie record. Helper: `persistence/opfs.ts`.
 
@@ -107,6 +112,8 @@ src/
 │   ├── research/      # Source binder + PDF/web/image viewer pane
 │   ├── dashboard/     # Project grid, folders, tags, search, +New chooser
 │   ├── persistence/   # Dexie + OPFS + FSA + persist, behind repositories
+│   │   └── sync/      # change capture middleware, merge, remote-apply, clock cycle (DR-013, FR-140/141)
+│   ├── sync/          # (arrives S3–S5) lazy engine, crypto, PAKE linking, sync UI wiring (DR-013)
 │   ├── settings/      # Nav + form + search + live preview; theme/keybindings/prefs
 │   └── shared/        # Types (branded IDs), utils, constants, design tokens
 ├── routes/
@@ -120,6 +127,7 @@ src/
 ├── service-worker.ts        # unified SW (FR-130): Workbox app-shell precache
 │                            #   + /papr-tex/ resolver, one root scope (DR-011).
 │                            #   Resolver handler: lib/typeset/latex/papr-tex-handler.ts
+├── server/                  # (arrives S2) sync server: Bun.serve + bun:sqlite, admin CLI (DR-013)
 ├── scripts/
 │   └── build-tex-core.ts    # produces the LaTeX core pack + long-tail static store (DR-011)
 └── static/
@@ -234,14 +242,16 @@ The wireframe wears a deliberate hand-drawn "sketch skin" that is a fidelity sig
 - Never resolve or fetch LaTeX packages outside the `/papr-tex/` resolver + `tex-cache-repo`; never put `texCache` blobs in IndexedDB (OPFS only — the engine's own `EM_PRELOAD_CACHE` for the bundled core is the sole accepted exception, DR-011).
 - Never fetch Typst fonts (or any typeset asset) from a CDN at runtime — bundle/self-host them; typst.ts's default CDN font loading must be disabled (FR-050).
 - Never load ANY font from a CDN — all font files are self-hosted (via `@fontsource`), for UI (FR-121), document (FR-034), and typeset fonts alike; never Google Fonts or any CDN. The same-origin assertion in `tests/nfr.test.ts` enforces this. Non-core fonts lazy-load their self-hosted CSS on demand (NFR-01); only OFL/Apache/public-domain families are bundled, each recorded in `THIRD-PARTY-LICENSES.md`.
-- Never misrepresent the local-first promise: documents are always local; only LaTeX package resolution may touch network, and that moment must be visible.
+- Never misrepresent the local-first promise: documents are always local; only LaTeX package resolution and user-enabled encrypted sync (DR-013) may touch network, and those moments must be visible.
 - Never use html2canvas/jspdf rasterization for text PDF export — use paged.js / native engine PDF.
 - Never pull React into the main bundle or use it outside the lazy Excalidraw panel.
 - Never blend typesetting (Typst/LaTeX) into the rich-text editor — it is its own mode.
 - Never build the wireframe sketch skin into production (see Design fidelity).
 - Never use ad-hoc hex colors — use the canonical tokens.
 - Never add server-side logic, API routes, or SSR. Fully static, client-only.
-- Never show cloud/account/sign-in UI — local-first only (FR-113).
+- Never add accounts, sign-in or third-party identity UI. Device sync (DR-013) is the only remote affordance, off by default (FR-113).
+- Never send unencrypted user data to the sync server (NFR-08).
+- Never write synced tables outside Dexie. The capture middleware must see every write (FR-140).
 - Never use `npm` or `pnpm` — always `bun`.
 
 ## Git Conventions
@@ -260,4 +270,4 @@ The wireframe wears a deliberate hand-drawn "sketch skin" that is a fidelity sig
 
 ## Future (post-MVP, do NOT build now)
 - **LaTeX is IN scope for v1** (DR-009) — both engines ship. The only post-MVP fallback is the disabled "coming soon" chip, used *only* if LaTeX integration threatens the launch date.
-- **Collaboration (DR-008 — decided: Path A, defer):** the MVP document model stays plain ProseMirror JSON. Guardrails that keep later adoption cheap: all content reads/writes behind `document-repo`; no features against PM history internals beyond standard undo/redo commands; one `documents` row = one future `Y.Doc` boundary. Migration is a mechanical one-time transform (`prosemirrorJSONToYDoc`) through the repository layer. If pursued: Yjs + y-prosemirror + y-indexeddb; server = Hocuspocus (runs on Bun). Keep auth (Lucia or Supabase) fully separate — the editor must work logged-out.
+- **Collaboration (DR-008 — decided: Path A, defer).** Single-user cross-device sync is DR-013 (pre-launch, not Yjs) and is not this. The MVP document model stays plain ProseMirror JSON. Guardrails that keep later adoption cheap: all content reads/writes behind `document-repo`; no features against PM history internals beyond standard undo/redo commands; one `documents` row = one future `Y.Doc` boundary. Migration is a mechanical one-time transform (`prosemirrorJSONToYDoc`) through the repository layer. If pursued: Yjs + y-prosemirror + y-indexeddb; server = Hocuspocus (runs on Bun). Keep auth (Lucia or Supabase) fully separate — the editor must work logged-out.

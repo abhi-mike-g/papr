@@ -91,8 +91,9 @@ dashboard folders and settings.
   Because the server cannot read anything, losing both every device and the phrase means the synced copy
   cannot be recovered. The UI says this plainly when showing the phrase.
 - **What syncs** *(my call)*: projects, documents, snapshots, diagrams (scenes + thumbnails), research
-  assets, dashboard folders, and settings except device-local ones. Device-local settings are the sync
-  endpoint, `latex.storeEndpoint`, and durability state.
+  assets, dashboard folders, and settings except device-local ones. Device-local are the `syncState`
+  rows (including the sync endpoint), `latex.storeEndpoint` and `panes:*`; durability state is not a synced
+  record.
 - **Same item edited on two machines** *(my proposal, accepted by the owner)*:
   - Different fields both survive. For example, a rename on one machine and a status change on the other.
   - When the **same field** is edited on both, the newer edit wins.
@@ -115,19 +116,24 @@ dashboard folders and settings.
 ## 6. How it is built (decided parts, and my calls marked)
 
 ### 6.1 Change tracking (client, `persistence/`)
-- **Dexie version 2** adds three tables (no edits to the existing version 1 block; see the db.ts rule):
-  - `syncState` (key/value, **never synced**): enabled flag, profile id, this device's id and name, the
-    device token, the root secret, the last pulled server cursor, and the endpoint.
-  - `syncOutbox`: local changes not yet pushed (auto-increment seq, table, primary key, changed fields, clock).
-  - `syncMeta`: per-record sync bookkeeping (`[table+pk]` → per-field clocks, deletion marker, whether
-    each field holds unpushed edits).
+- **Dexie version 2** adds two tables (no edits to the existing version 1 block; see the db.ts rule):
+  - `syncState` (key/value, **never synced**): `deviceId`, `hlc` (the last clock issued), `cursor` (the
+    last pulled server cursor); later clusters add the enabled flag, profile id, device name and token,
+    the root secret, and the endpoint.
+  - `syncMeta` (`[table+pk]`, indexed on `dirty`): per-record sync bookkeeping: per-field clocks, the
+    content base (`contentBase`: the content clock this device last received from or pushed to the
+    server, used for conflict detection, §6.6), the deletion marker, and a `dirty` flag.
+  - **No `syncOutbox`** *(refinement made in S0)*. Pending pushes are the `syncMeta` rows with
+    `dirty = 1`, so there is one bookkeeping store, not two to keep consistent.
 - **Capture at the Dexie layer** *(my call)* via DBCore middleware on the synced tables (`projects`,
-  `documents`, `snapshots`, `folders`, `settings` (allowlisted keys), `diagrams`, `assets`), never `texCache`.
+  `documents`, `snapshots`, `folders`, `settings` (all keys except the device-local denylist below), `diagrams`, `assets`), never
+  `texCache`.
   - Capturing there, not in each repository, means no write path can bypass it. That includes the direct
     `db.*` writes inside `export.ts` import and the cascading deletes in `deleteProject`/`deleteDocument`.
-  - The middleware is tiny and always installed. It **always** stamps per-field clocks in `syncMeta`, even
-    with sync off and on devices that never synced; that costs one extra small write per change. It fills
-    `syncOutbox` only while sync is on. *(My call, from the review.)* The reason is that a device holding
+  - The middleware is tiny and always installed. It **always** stamps per-field clocks in `syncMeta` and
+    sets `dirty = 1`, even with sync off and on devices that never synced; that costs one extra small
+    write per change. Only the push step, which runs only while sync is on, clears `dirty`.
+    *(My call, from the review.)* The reason is that a device holding
     old data can come back into a profile. Examples:
     - stop syncing, then link again
     - removed by mistake
@@ -135,9 +141,12 @@ dashboard folders and settings.
     - recover onto a machine that still holds the data
 
     Because clocks were stamped all along, edits made while away merge correctly instead of either
-    reverting the other devices or being dropped. On rejoin, pending pushes are the `syncMeta` fields whose
-    clock is newer than the last push. Records that predate version 2 carry clock 0 (oldest).
+    reverting the other devices or being dropped. On rejoin, pending pushes are the `syncMeta` rows with
+    `dirty = 1`. Records that predate version 2 carry clock 0 (oldest).
   - Writes made while applying remote changes are tagged so they are not re-captured.
+  - **Settings sync by denylist** *(refinement made in S0)*. Every `settings` key syncs except the
+    device-local ones: `latex.storeEndpoint` and the `panes:*` keys (pane layout is per device). A new
+    setting therefore syncs by default and cannot be forgotten.
 - **Clocks** *(my call)*: a hybrid logical clock per device (wall time + counter + device id), so a machine
   with a skewed clock cannot permanently win or lose. Every field change and every delete is stamped.
 - Deletes leave a **deletion marker** in `syncMeta` instead of vanishing, so other devices learn of them.
