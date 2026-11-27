@@ -18,8 +18,8 @@ import {
 // Excalidraw bytes on the dashboard, violating NFR-01.)
 import excalidrawCssUrl from '@excalidraw/excalidraw/index.css?url';
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
-import type { ImportedDataState } from '@excalidraw/excalidraw/data/types';
 import type { Theme } from '$lib/settings/theme.svelte';
+import { parseInitialData } from './initial-scene';
 
 // Fonts are self-hosted under /excalidraw-assets/ (synced from the installed
 // package by scripts/sync-excalidraw-assets.ts). Without this the package
@@ -64,22 +64,6 @@ export interface ExcalidrawHost {
 	/** SVG thumbnail of the scene; null while empty or not ready. */
 	exportThumbnail(): Promise<Blob | null>;
 	destroy(): void;
-}
-
-function parseInitialData(json: string | null): ImportedDataState | null {
-	if (!json) return null;
-	try {
-		const parsed: unknown = JSON.parse(json);
-		if (parsed === null || typeof parsed !== 'object') return null;
-		const scene = parsed as ImportedDataState;
-		return {
-			elements: scene.elements ?? [],
-			appState: scene.appState ?? {},
-			files: scene.files ?? undefined
-		};
-	} catch {
-		return null;
-	}
 }
 
 export function createExcalidrawHost(options: ExcalidrawHostOptions): ExcalidrawHost {

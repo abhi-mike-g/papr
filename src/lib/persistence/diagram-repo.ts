@@ -22,14 +22,25 @@ async function parseScene(blob: Blob | null): Promise<Scene | null> {
 	return valid ? (parsed as Scene) : null;
 }
 
+/** A tombstone holds only what the scene merge needs (R21a): never the deleted content. */
+const TOMBSTONE_KEYS = new Set(['id', 'type', 'isDeleted', 'version', 'versionNonce', 'updated']);
+
+/**
+ * `prev` as a minimal deletion tombstone. An already-minimal tombstone is kept
+ * as-is; anything else (a live element, or a deleted one still carrying
+ * content, e.g. merged in) gets a new version so the content-free form wins
+ * every merge. `type` stays so Excalidraw can still classify the element.
+ */
 function tombstone(prev: Element): Element {
-	if (prev.isDeleted === true) return prev;
+	if (prev.isDeleted === true && Object.keys(prev).every((k) => TOMBSTONE_KEYS.has(k))) return prev;
 	const version = typeof prev.version === 'number' ? prev.version : 0;
 	return {
-		...prev,
+		id: prev.id,
+		...(typeof prev.type === 'string' ? { type: prev.type } : {}),
 		isDeleted: true,
 		version: version + 1,
-		versionNonce: Math.floor(Math.random() * 2 ** 31)
+		versionNonce: Math.floor(Math.random() * 2 ** 31),
+		updated: Date.now()
 	};
 }
 

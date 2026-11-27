@@ -88,50 +88,104 @@ describe('diagram-repo owner-keyed persistence (FR-044/045)', () => {
 		expect(await getThumbnailBlobByOwner('nope')).toBeNull();
 	});
 
-	it('an element the new scene lacks is kept as a deletion tombstone (FR-141)', async () => {
-		// papr's stored form: the canvas serializes non-deleted elements only.
-		const scene = (elements: object[]) =>
-			blob(JSON.stringify({ type: 'excalidraw', elements, appState: { gridSize: null } }));
-		const x = { id: 'x', type: 'rectangle', version: 3, versionNonce: 11 };
-		const y = { id: 'y', type: 'ellipse', version: 1, versionNonce: 22 };
-		const stored = async () => JSON.parse(await (await getSceneBlobByOwner('board'))!.text());
+	// papr's stored form: the canvas serializes non-deleted elements only.
+	const scene = (elements: object[]) =>
+		blob(JSON.stringify({ type: 'excalidraw', elements, appState: { gridSize: null } }));
+	const stored = async () => JSON.parse(await (await getSceneBlobByOwner('board'))!.text());
+	const TOMBSTONE_KEYS = ['id', 'isDeleted', 'type', 'updated', 'version', 'versionNonce'];
+	const text = {
+		id: 'x',
+		type: 'text',
+		version: 3,
+		versionNonce: 11,
+		index: 'a0',
+		x: 10,
+		y: 20,
+		width: 50,
+		height: 20,
+		angle: 0,
+		text: 'a secret line',
+		originalText: 'a secret line',
+		strokeColor: '#1e1e1e',
+		updated: 100
+	};
+	const stroke = {
+		id: 's',
+		type: 'freedraw',
+		version: 7,
+		versionNonce: 3,
+		x: 1,
+		y: 2,
+		width: 5,
+		height: 5,
+		points: [
+			[0, 0],
+			[5, 5]
+		],
+		pressures: [],
+		updated: 100
+	};
+	const y = { id: 'y', type: 'ellipse', version: 1, versionNonce: 22 };
 
-		const record = await saveScene({ ownerRef: 'board', scene: scene([x, y]) });
+	it('an element the new scene lacks is kept as a minimal deletion tombstone (FR-141)', async () => {
+		const record = await saveScene({ ownerRef: 'board', scene: scene([text, y]) });
+		const before = Date.now();
 		await saveScene({ id: record.id, ownerRef: 'board', scene: scene([y]) });
 
 		const first = await stored();
 		expect(first.appState).toEqual({ gridSize: null });
-		expect(first.elements).toEqual([
-			y,
-			{ ...x, isDeleted: true, version: 4, versionNonce: expect.any(Number) }
-		]);
-		expect(Number.isInteger(first.elements[1].versionNonce)).toBe(true);
+		const [kept, tomb] = first.elements;
+		expect(kept).toEqual(y);
+		// Only what the merge needs: the deleted text never stays on disk.
+		expect(Object.keys(tomb).sort()).toEqual(TOMBSTONE_KEYS);
+		expect(tomb).toMatchObject({ id: 'x', type: 'text', isDeleted: true, version: 4 });
+		expect(Number.isInteger(tomb.versionNonce)).toBe(true);
+		expect(tomb.updated).toBeGreaterThanOrEqual(before);
+		for (const field of ['text', 'originalText', 'points', 'x', 'y', 'width', 'height', 'index'])
+			expect(tomb).not.toHaveProperty(field);
 
 		// A later save still lacking x keeps the tombstone exactly as it was.
 		const y2 = { ...y, version: 2, versionNonce: 33 };
 		await saveScene({ id: record.id, ownerRef: 'board', scene: scene([y2]) });
-		expect((await stored()).elements).toEqual([y2, first.elements[1]]);
+		expect((await stored()).elements).toEqual([y2, tomb]);
 
 		// An element the new scene has is written as given, even over a tombstone.
-		const xBack = { ...x, version: 9, versionNonce: 44 };
+		const xBack = { ...text, version: 9, versionNonce: 44 };
 		await saveScene({ id: record.id, ownerRef: 'board', scene: scene([y2, xBack]) });
 		expect((await stored()).elements).toEqual([y2, xBack]);
+	});
+
+	it('minimises a deleted element that still carries content (e.g. merged in)', async () => {
+		const deleted = { ...stroke, isDeleted: true };
+		const record = await saveScene({ ownerRef: 'board', scene: scene([y, deleted]) });
+		const before = Date.now();
+		await saveScene({ id: record.id, ownerRef: 'board', scene: scene([y]) });
+
+		const [, tomb] = (await stored()).elements;
+		expect(Object.keys(tomb).sort()).toEqual(TOMBSTONE_KEYS);
+		expect(tomb).not.toHaveProperty('points');
+		// A new version, so the content-free form wins every merge.
+		expect(tomb).toMatchObject({ id: 's', type: 'freedraw', isDeleted: true, version: 8 });
+		expect(tomb.updated).toBeGreaterThanOrEqual(before);
 	});
 
 	it('carries deletions forward from a synced-in (versioned) scene ref', async () => {
 		const record = await saveScene({ ownerRef: 'board', scene: blob('{"elements":[]}') });
 		const synced = `diagrams/${record.id}/scene-remote`;
-		memory.set(
-			synced,
-			blob(JSON.stringify({ elements: [{ id: 'r', version: 1, versionNonce: 5 }] }))
-		);
+		memory.set(synced, scene([stroke]));
 		await db.diagrams.update(record.id, { sceneRef: synced });
 
 		await saveScene({ id: record.id, ownerRef: 'board', scene: blob('{"elements":[]}') });
 
-		const stored = JSON.parse(await (await getSceneBlobByOwner('board'))!.text());
-		expect(stored.elements).toEqual([
-			{ id: 'r', isDeleted: true, version: 2, versionNonce: expect.any(Number) }
+		expect((await stored()).elements).toEqual([
+			{
+				id: 's',
+				type: 'freedraw',
+				isDeleted: true,
+				version: 8,
+				versionNonce: expect.any(Number),
+				updated: expect.any(Number)
+			}
 		]);
 	});
 
