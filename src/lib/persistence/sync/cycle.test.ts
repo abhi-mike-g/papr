@@ -5,7 +5,7 @@ import { formatHlc } from './hlc';
 import { createFakeServer, loadDevice, type Device } from './test-harness';
 import type { PullPage, SyncTransport } from './cycle';
 import type { FieldValue, Hlc, RecordState } from './types';
-import type { AssetId, ProjectId } from '$lib/shared/types';
+import type { AssetId, DocumentId, ProjectId } from '$lib/shared/types';
 
 let devices: Device[] = [];
 async function device(name: string): Promise<Device> {
@@ -191,6 +191,53 @@ describe('syncCycle (FR-140, FR-141)', () => {
 		expect(log.pushes).toHaveLength(1);
 		expect(log.pushes[0].base).toBe(7);
 		expect(await d.local.listDirty()).toEqual([]);
+	});
+
+	it('rows deleted without capture never starve later pushes', { timeout: 60_000 }, async () => {
+		const server = createFakeServer();
+		const d = await device('D');
+		const p = await d.projects.createProject({ name: 'Old book', type: 'book' });
+		const ids: DocumentId[] = [];
+		for (let i = 0; i < 210; i++)
+			ids.push(
+				(await d.documents.createDocument({ projectId: p.id, title: `c${i}`, type: 'chapter' })).id
+			);
+		await d.cycle.syncCycle(server.transport());
+		await d.cycle.syncCycle(server.transport()); // pull own pushes: the cursor is at the head
+		// More rows than one listDirty page vanish without capture (e.g. a tab still
+		// running pre-sync code): their metas stay live, and dirty from edits.
+		const { markRemoteApply } = await import('./capture');
+		await d.db.transaction('rw', [d.db.documents, d.db.syncMeta, d.db.syncState], async (tx) => {
+			markRemoteApply(tx);
+			await d.db.documents.bulkDelete(ids);
+		});
+		for (const id of ids) await d.db.syncMeta.update(['documents', id], { dirty: 1 });
+		// A later, ordinary edit ('projects' sorts after every 'documents' key).
+		await d.projects.updateProject(p.id, { name: 'Renamed' });
+
+		const res = await d.cycle.syncCycle(server.transport());
+
+		const onServer = (table: string, pk: string) =>
+			server.records().find((s) => s.table === table && s.pk === pk);
+		expect(onServer('projects', p.id)?.fields.name?.value).toBe('Renamed');
+		// The vanished rows went out as delete markers, so nothing stays dirty.
+		for (const id of ids) expect(onServer('documents', id)?.deleted).toBeDefined();
+		expect(res.pushed).toBe(211);
+		expect(await d.db.syncMeta.where('dirty').equals(1).count()).toBe(0);
+	});
+
+	it('pushes every dirty record across several listDirty pages', { timeout: 60_000 }, async () => {
+		const d = await device('D');
+		const p = await d.projects.createProject({ name: 'Big', type: 'book' });
+		for (let i = 0; i < 450; i++)
+			await d.documents.createDocument({ projectId: p.id, title: `c${i}`, type: 'chapter' });
+		const { transport, log } = scripted([]);
+
+		const res = await d.cycle.syncCycle(transport);
+
+		expect(res.pushed).toBe(451);
+		expect(log.pushes.map((p) => p.states.length)).toEqual([200, 200, 51]);
+		expect(new Set(log.pushes.flatMap((p) => p.states.map((s) => s.pk))).size).toBe(451);
 	});
 
 	it('stale pushes stop after maxRounds and stay dirty', async () => {

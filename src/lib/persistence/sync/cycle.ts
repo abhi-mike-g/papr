@@ -12,7 +12,7 @@
 import { db } from '../db';
 import { applyRemoteStates, type ApplyOptions, type ConflictCopyRef } from './apply';
 import { parseHlc } from './hlc';
-import { getCursor, listDirty, markPushed, setCursor } from './local-state';
+import { getCursor, listDirty, markPushed, setCursor, type MetaKey } from './local-state';
 import { sameState } from './merge';
 import { SYNCED_TABLES, type Hlc, type RecordState, type SyncedTable } from './types';
 
@@ -53,6 +53,8 @@ export interface CycleResult {
 export type CycleOptions = ApplyOptions & { maxRounds?: number };
 
 const DEFERRED_KEY = 'deferred';
+/** Records per push batch (one listDirty page). */
+const PUSH_BATCH = 200;
 /** Immediate re-applies of a batch's deferred states before they are stored. */
 const RETRIES = 3;
 const HLC_SHAPE = /^[0-9a-z]{9}-[0-9a-z]{4}-/;
@@ -181,24 +183,38 @@ async function pullAll(
 }
 
 /**
- * Step 3: push dirty records in listDirty batches. True when nothing is left
- * to push; false on a stale reply (pull again first). A record pushed this
- * round that is still dirty with the same state is not sent again (a guard
- * against a batch that can never clear).
+ * Step 3: push dirty records, one listDirty page per batch, paging by key to
+ * the end; then another pass from the start for records dirtied meanwhile,
+ * until a pass pushes nothing. True when nothing is left to push; false on a
+ * stale reply (pull again first). A record pushed this round that is still
+ * dirty with the same state is not sent again (a guard against a record that
+ * can never clear); it never stops the pages after it.
  */
 async function pushAll(transport: SyncTransport, totals: Totals): Promise<boolean> {
 	const baseCursor = await getCursor();
 	const sent = new Map<string, RecordState>();
+	let after: MetaKey | undefined;
+	let pushedThisPass = false;
 	for (;;) {
-		const batch = (await listDirty()).filter((s) => {
+		const page = await listDirty(PUSH_BATCH, after);
+		if (page.length === 0) {
+			if (!pushedThisPass) return true;
+			after = undefined;
+			pushedThisPass = false;
+			continue;
+		}
+		const last = page[page.length - 1];
+		after = [last.table, last.pk];
+		const batch = page.filter((s) => {
 			const prev = sent.get(keyOf(s));
 			return !prev || !sameState(prev, s);
 		});
-		if (batch.length === 0) return true;
+		if (batch.length === 0) continue;
 		const res = await transport.push(batch, baseCursor);
 		if (!res.ok) return false;
 		await markPushed(batch);
 		totals.pushed += batch.length;
+		pushedThisPass = true;
 		for (const s of batch) sent.set(keyOf(s), s);
 	}
 }

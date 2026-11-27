@@ -1,5 +1,6 @@
 import { db } from '../db';
 import { readBlob } from '../opfs';
+import { openClock } from './clock';
 import { EXTERNAL_UNITS, toFieldValues } from './fields';
 import { HLC_ZERO } from './hlc';
 import { sameState } from './merge';
@@ -86,12 +87,55 @@ export async function readRecordState(table: SyncedTable, pk: string): Promise<R
 	return stateFromRowAndMeta(table, pk, record, meta, await readExternalUnits(table, record));
 }
 
-/** Records with unpushed changes, in wire format. */
-export async function listDirty(limit = 200): Promise<RecordState[]> {
-	const metas = await db.syncMeta.where('dirty').equals(1).limit(limit).toArray();
+export type MetaKey = [table: SyncedTable, pk: string];
+
+/** IndexedDB's order on `[table+pk]` keys (strings compare by code unit, as in JS). */
+const isAfter = (a: MetaKey, b: MetaKey): boolean => (a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1]);
+
+/**
+ * A live meta whose row is gone — deleted without capture, e.g. by a tab still
+ * running pre-sync code — becomes a delete marker (at a fresh tick; `seen` = its
+ * clocks), so the deletion is pushed and the meta can clear instead of staying
+ * dirty forever. Null when the record has no meta or its row is back.
+ * IndexedDB only inside the transaction (syncMeta writes are not captured).
+ */
+function markOrphan(table: SyncedTable, pk: string): Promise<RecordState | null> {
+	return db.transaction('rw', [db.table(table), db.syncMeta, db.syncState], async () => {
+		const meta = await db.syncMeta.get([table, pk]);
+		if (!meta) return null;
+		if (!meta.deleted) {
+			if ((await db.table(table).get(pk)) !== undefined) return null;
+			const clock = await openClock(
+				() =>
+					db.syncState
+						.get('hlc')
+						.then((r) => (typeof r?.value === 'string' ? (r.value as Hlc) : undefined)),
+				(h) => db.syncState.put({ key: 'hlc', value: h }).then(() => undefined),
+				db.sync
+			);
+			meta.deleted = { at: clock.tick(), seen: { ...meta.clocks } };
+			meta.clocks = {};
+			meta.dirty = 1;
+			await db.syncMeta.put(meta);
+			await clock.flush();
+		}
+		return stateFromRowAndMeta(table, pk, undefined, meta);
+	});
+}
+
+/**
+ * Records with unpushed changes, in wire format: up to `limit` of them, in
+ * `[table+pk]` order, after the key `after` (a page continues after the last
+ * record of the one before). Every dirty meta yields a state, so no fixed
+ * window of unpushable records can hide the ones behind it.
+ */
+export async function listDirty(limit = 200, after?: MetaKey): Promise<RecordState[]> {
+	// Keys only (cheap): the dirty index lists them in primary-key order.
+	let keys = (await db.syncMeta.where('dirty').equals(1).primaryKeys()) as MetaKey[];
+	if (after) keys = keys.filter((k) => isAfter(k, after));
 	const states: RecordState[] = [];
-	for (const m of metas) {
-		const s = await readRecordState(m.table, m.pk);
+	for (const [table, pk] of keys.slice(0, limit)) {
+		const s = (await readRecordState(table, pk)) ?? (await markOrphan(table, pk));
 		if (s) states.push(s);
 	}
 	return states;

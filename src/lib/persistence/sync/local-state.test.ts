@@ -20,7 +20,8 @@ import { createProject } from '../project-repo';
 import { createDocument, saveContent, deleteDocument, updateDocument } from '../document-repo';
 import { addAsset } from '../asset-repo';
 import { saveScene } from '../diagram-repo';
-import { HLC_ZERO } from './hlc';
+import { markRemoteApply } from './capture';
+import { HLC_ZERO, maxHlc } from './hlc';
 import {
 	getCursor,
 	listDirty,
@@ -29,7 +30,7 @@ import {
 	readRecordState,
 	setCursor
 } from './local-state';
-import type { Hlc } from './types';
+import type { Hlc, SyncedTable } from './types';
 
 beforeEach(async () => {
 	await Promise.all(db.tables.map((t) => t.clear()));
@@ -102,6 +103,55 @@ describe('local state read side (FR-140)', () => {
 		expect(await listDirty()).toHaveLength(0);
 		await markAllDirty();
 		expect(await listDirty()).toHaveLength(3);
+	});
+
+	it('listDirty pages by key: each page continues after the last one', async () => {
+		const p = await createProject({ name: 'P', type: 'book' });
+		for (const title of ['A', 'B', 'C', 'D'])
+			await createDocument({ projectId: p.id, title, type: 'chapter' });
+		const all = (await listDirty()).map((s) => `${s.table}:${s.pk}`);
+		expect(all).toHaveLength(5);
+
+		const seen: string[] = [];
+		let after: [SyncedTable, string] | undefined;
+		for (let guard = 0; guard < 10; guard++) {
+			const page = await listDirty(2, after);
+			if (page.length === 0) break;
+			expect(page.length).toBeLessThanOrEqual(2);
+			seen.push(...page.map((s) => `${s.table}:${s.pk}`));
+			const last = page[page.length - 1];
+			after = [last.table, last.pk];
+		}
+		expect(seen).toEqual(all);
+	});
+
+	it('a live meta whose row is gone (deleted without capture) becomes a delete marker', async () => {
+		const p = await createProject({ name: 'P', type: 'book' });
+		const d = await createDocument({ projectId: p.id, title: 'A', type: 'chapter' });
+		await markPushed(await listDirty()); // pushed once: contentBase set
+		await updateDocument(d.id, { title: 'A2' }); // an unpushed edit: dirty again
+		const before = (await db.syncMeta.get(['documents', d.id]))!;
+		expect(before.contentBase).toBeDefined();
+		// E.g. a tab still running pre-sync code: the row goes, its meta stays live.
+		await db.transaction('rw', [db.documents, db.syncMeta, db.syncState], async (tx) => {
+			markRemoteApply(tx);
+			await db.documents.delete(d.id);
+		});
+
+		const states = await listDirty();
+		const s = states.find((x) => x.pk === d.id);
+		expect(s?.fields).toEqual({});
+		expect(s?.deleted?.seen).toEqual(before.clocks);
+		const at = s!.deleted!.at;
+		expect(at > maxHlc(...Object.values(before.clocks))).toBe(true);
+
+		const m = (await db.syncMeta.get(['documents', d.id]))!;
+		expect(m).toMatchObject({ clocks: {}, dirty: 1, deleted: { at, seen: before.clocks } });
+		expect(m.contentBase).toBe(before.contentBase);
+		expect((await db.syncState.get('hlc'))?.value).toBe(at);
+		// The marker is an ordinary pushed state now: markPushed clears it.
+		await markPushed(states);
+		expect((await db.syncMeta.get(['documents', d.id]))!.dirty).toBe(0);
 	});
 
 	it('markPushed clears dirty unless the record changed meanwhile', async () => {
