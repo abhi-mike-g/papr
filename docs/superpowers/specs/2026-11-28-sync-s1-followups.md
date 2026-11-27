@@ -1,0 +1,88 @@
+# Cross-device sync: follow-ups from S0+S1
+
+**Date:** 2026-11-28 · **Branch:** `feat/cross-device-sync` · **Built:** FR-140, FR-141 (S1); spec for DR-013 / FR-140–147 / NFR-08 (S0)
+
+These items came out of the per-task reviews and the final review of S0+S1. Each is assigned to the cluster that
+must handle it. Items marked **BLOCKER** must land before automatic sync runs for users.
+
+## S2: sync server
+
+- Implement the `SyncTransport` contract exactly as documented in `src/lib/persistence/sync/cycle.ts`:
+  - A push is all-or-nothing, and a stale push stores nothing.
+  - A push is stale when any pushed record key's latest seq is greater than `baseCursor`. This includes the
+    device's own earlier batches.
+  - Seqs increase in batch order.
+  - A pull returns only the latest state per record, in ascending seq order, with delete markers included.
+  - The cursor never goes backwards within one server epoch.
+- Make a server reset or wipe detectable, for example with an epoch id. Today a backwards cursor is accepted
+  silently (`cycle.ts`). The client must then run `markAllDirty()` + `setCursor(0)`.
+
+## S3: encryption and linking
+
+- Validate decoded states before handing them to `syncCycle`:
+  - Reject clocks at the maximum ms (`zzzzzzzzz-…`). `successor()` throws on them, and R18's validator accepts them.
+  - Check unit shapes before `fromFieldValues`, for example `placement` must be an object with a numeric `order`.
+  - `parseHlc` does not validate untrusted input.
+- The encoding must preserve `FieldValue.absent` and Blob units across the round trip.
+- Require `last` on project delete markers in the decoder. Under the strict `last` merge, a later orphan project
+  marker without `last` drops the restore data.
+
+## S4: engine and live views
+
+- **BLOCKER:** merge before autosave on the open diagram canvas. `saveScene` turns elements missing from the new
+  scene into tombstones. A stale open-canvas autosave would therefore delete remote strokes that apply merged into
+  the stored scene. The canvas must merge incoming scenes (`updateScene`) before its next autosave, which is
+  §6.6 / FR-146.
+- **BLOCKER:** deleted image bytes still travel. `mergeScenes` unions `files`, so a peer whose stored scene still
+  holds a deleted image re-adds its bytes, in the same way as the R21a content leak. Drop files referenced only by
+  tombstones, in merge and/or `saveScene`.
+- Conditional content save: the rich-text and typeset editors must pass the content clock they loaded to
+  `saveContent`. A save based on stale content then becomes a conflict copy instead of silently winning.
+- Push a delete cascade's markers atomically, or children first. Splitting a cascade across pushes can resurrect
+  binder children on a device doing a full download (R16 residual).
+- A pulled state that makes `applyRemoteStates` throw blocks the cursor. Surface it as a named error and offer
+  recovery. Deferred states in syncState `deferred` are unbounded and stored without `plain()`.
+- Self-healing for rows written without capture, for example by a stale pre-v2 tab:
+  - Backfill meta for rows that have none when sync is first turned on.
+  - Seed unchanged units at `HLC_ZERO` when the old meta is missing.
+  - Sweep clean metas whose row is gone.
+- Add an executable guard against `table.hook(...)` outside tests, in `check:boundaries`. Hooks plus capture's
+  per-transaction queue can deadlock.
+- Performance:
+  - `listDirty` paging reads every dirty key per page, which is O(n²/200); query the primary key with `above(after)`.
+  - Every rich-text save re-stringifies the content.
+  - The v2 backfill deserialises every row at boot.
+  - F5, conflict-copy and root-order scans run inside the rw transaction.
+  - A second push pass always costs a stale round.
+- Consider `maxHlc(contentBase, remote)` if re-apply paths can feed superseded states. contentBase can regress
+  when R < base.
+- Garbage-collect diagram tombstones once every device has synced past them.
+
+## S5: UI
+
+- Make conflict-copy names unique across devices, not just per device. Two different copies can end up with the
+  same name, which shadows a file in the typeset VFS. The entry file is never a copy.
+- Document two known limitations in the UI or help:
+  - When a record survives a delete, the deleting device's own unpushed edits to it are lost.
+  - A restored survivor carries the older content.
+
+  Only content the user chose to delete is affected.
+- Consider merging `tags` and `metadata.labels` as a union. Today a whole-unit last-writer-wins loses one of two
+  concurrently added labels.
+
+## Spec gaps to fix with the next spec commit
+
+- The stored-scene contract is recorded only in code: `saveScene` writes minimal tombstones, and every reader must
+  skip `isDeleted` (Excalidraw's `restore()` throws on minimal freedraw/line/arrow tombstones). Add it to
+  FR-045/FR-141 or design §6.2.
+
+## Test-suite notes
+
+- `tests/print-layout.test.ts` failed intermittently on this branch, once per full run, a different test each time:
+  - INT-11 got a "500 Internal Error" on `/`.
+  - FR-035/FR-121's typography slider didn't register.
+
+  Both passed in 3× reruns. The cause is not determined. The working tree also carried an unrelated uncommitted
+  change to `ExactPreview.svelte` when this was observed.
+- Random sync test seeds don't fully reproduce, because record and device ids are random. Stub
+  `crypto.randomUUID` per test if a seed needs to be replayed.
