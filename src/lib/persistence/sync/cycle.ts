@@ -22,6 +22,23 @@ export interface PullPage {
 	more: boolean;
 }
 
+/**
+ * The client end of the sync server protocol (S2/S4 implement it over the
+ * network; test-harness.ts's fake server in memory). The cycle relies on:
+ * - push(states, baseCursor) is all-or-nothing. It is rejected as 'stale', and
+ *   then stores nothing, when any pushed record changed after `baseCursor`: that
+ *   record key's latest server seq is > baseCursor, counting this device's own
+ *   earlier batches too. An accepted push assigns strictly increasing seqs, one
+ *   per state, in batch order.
+ * - pull(since) returns only the latest state per record with seq > since,
+ *   ascending by seq, delete markers included. The page cursor is the last
+ *   returned state's seq when `more`; otherwise it is >= every seq returned. It
+ *   is read in the same server DB transaction as the rows, so nothing committed
+ *   meanwhile is skipped.
+ * - Within one server epoch the cursor never goes backwards; a server reset or
+ *   wipe must be detectable by the client (never just a smaller cursor).
+ * - Blob units (an asset's `blob`) are real Blobs before `pull` resolves.
+ */
 export interface SyncTransport {
 	pull(since: number): Promise<PullPage>;
 	/** Rejected as 'stale' when any pushed record changed on the server after baseCursor. */
