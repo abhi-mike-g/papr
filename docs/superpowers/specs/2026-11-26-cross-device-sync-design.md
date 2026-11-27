@@ -1,6 +1,6 @@
 # Cross-device sync — design
 
-**Date:** 2026-11-26 · **Status:** draft for approval · **Proposed IDs:** DR-013, FR-140–FR-147, NFR-08, SCR-11, CMP-27–CMP-30, INT-14–INT-15
+**Date:** 2026-11-26 · **Status:** approved 2026-11-26 · **Proposed IDs:** DR-013, FR-140–FR-147, NFR-08, SCR-11, CMP-27–CMP-30, INT-14–INT-15
 
 ## 1. Intent
 
@@ -105,8 +105,10 @@ dashboard folders and settings.
       tree. It is never made the entry file, so compiles are unaffected.
     - **Note:** a new note project `Title (conflict copy)` on the dashboard, in the same folder with the
       same tags.
-    - The copy records the device it came from and when, shown in its tooltip / inspector. It is an
-      ordinary new record with a fresh id, so it syncs like anything else. The user deletes it when done.
+    - The copy records the device it came from and when, shown in its tooltip / inspector. Its id derives
+      from the original document id and the losing clock (R19), so devices that apply the same losing side
+      create the same record; otherwise it is an ordinary record and syncs like anything else. The user
+      deletes it when done. Its name is unique among its siblings: `(conflict copy 2)`, `(conflict copy 3)`, …
     - Diagrams need no copy (§6.2 merges them element by element).
 - **Offline.** Everything works. The status bar shows `synced ✓`, `3 changes waiting`,
   `offline — saved locally`, or a named error (CMP-28).
@@ -118,8 +120,9 @@ dashboard folders and settings.
 ### 6.1 Change tracking (client, `persistence/`)
 - **Dexie version 2** adds two tables (no edits to the existing version 1 block; see the db.ts rule):
   - `syncState` (key/value, **never synced**): `deviceId`, `hlc` (the last clock issued), `cursor` (the
-    last pulled server cursor); later clusters add the enabled flag, profile id, device name and token,
-    the root secret, and the endpoint.
+    last pulled server cursor), `deferred` (pulled states that could not apply yet, re-applied each
+    cycle); later clusters add the enabled flag, profile id, device name and token, the root secret, and
+    the endpoint.
   - `syncMeta` (`[table+pk]`, indexed on `dirty`): per-record sync bookkeeping: per-field clocks, the
     content base (`contentBase`: the content clock this device last received from or pushed to the
     server, used for conflict detection, §6.6), the deletion marker, and a `dirty` flag.
@@ -312,7 +315,8 @@ dashboard folders and settings.
 - **DR-003:** gains an optional layer 4 (encrypted sync).
 - **NFR-07 rewritten.** The sync server is an optional additive service, and local use never requires it.
   - *AC (kept):* with sync off and LaTeX unused, no non-asset network requests.
-  - *AC (new):* with sync on, requests go only to the configured sync endpoint.
+  - *AC (new):* with sync on, sync requests go only to the configured sync endpoint (LaTeX package fetches
+    remain).
 - **NFR-08 (new):** sync confidentiality.
   - *AC:* after a sync session, the server's SQLite file and blob directory contain none of the test's
     known titles, content strings or file names.

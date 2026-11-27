@@ -46,6 +46,10 @@ export class PaprDb extends Dexie {
 
 	constructor(name = 'papr') {
 		super(name);
+		// Sync rule (FR-140): an .upgrade() that changes rows of a synced table must
+		// stamp their syncMeta itself (changed units' clocks, dirty = 1). The capture
+		// middleware skips `versionchange` transactions, so an unstamped upgrade
+		// write is never pushed and loses every merge.
 		this.version(1).stores({
 			projects: 'id, name, type, folderId, updatedAt, *tags',
 			// NOTE: parentId=null (root docs) is not indexable in IndexedDB —

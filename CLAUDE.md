@@ -22,7 +22,7 @@ papr is built spec-first. Two companion docs are the source of truth; this file 
 - **Stack**: SvelteKit 2 + Svelte 5, TypeScript (strict), TipTap v3/ProseMirror, Dexie.js (IndexedDB) + OPFS + File System Access API, Tailwind CSS 4.
 - **Package manager / runtime**: bun.
 - **Build**: Vite (via SvelteKit), adapter-static for zero-server output.
-- **Target**: Browser-only PWA. No papr-operated backend for the MVP; local single-user use must never require any server (NFR-07). Optional additive services: the static LaTeX package store (DR-011); the encrypted cross-device sync server (DR-013), off until the user links a device; post-MVP, collaboration sync (DR-008).
+- **Target**: Browser-only PWA. Local single-user use never requires any server (NFR-07). Optional additive services: the static LaTeX package store (DR-011); the encrypted cross-device sync server (DR-013), which papr operates for the official site (self-hosters can point papr at their own) and which stays off until the user links a device; post-MVP, collaboration sync (DR-008).
 - **Framework note (DR-001)**: SvelteKit for a lean shell. React + ReactDOM ship ONLY for the lazy-loaded Excalidraw panel (Svelte wrapper via `createRoot`). Never pull React into the main bundle or use it elsewhere.
 
 ## Commands
@@ -65,7 +65,7 @@ snapshots  (id, documentId, content, createdAt, label)
 folders    (id, name, order)
 texCache   (path, tlVersion, size, fetchedAt, origin['bundle'|'fetch'])  // blob → OPFS; APP-GLOBAL
 settings   (key, value)
-syncState  (key, value)          // DEVICE-LOCAL, never synced: deviceId, hlc, cursor (DR-013)
+syncState  (key, value)          // DEVICE-LOCAL, never synced: deviceId, hlc, cursor, deferred (DR-013)
 syncMeta   ([table+pk], dirty)   // per-record field clocks, content base, delete marker, dirty flag
 ```
 - `content` = **ProseMirror JSON** (rich-text docs) or **UTF-8 source** (typeset files: `.typ`/`.tex`). Never HTML.
@@ -78,6 +78,7 @@ syncMeta   ([table+pk], dirty)   // per-record field clocks, content base, delet
 - `texCache` is **app-global** (shared across all LaTeX projects), keyed by `path`+`tlVersion`; blobs in OPFS under `texlive/<tlVersion>/<path>` (DR-011). NOT per-project — distinct from `assets`. Accessed via `tex-cache-repo`. Holds *fetched long-tail* files only; the engine's bundled core preload lives in emscripten's `EM_PRELOAD_CACHE` (IndexedDB — the accepted exception, DR-011).
 - `syncMeta` holds per-record field clocks, `contentBase` (the content clock this device last received from or pushed to the server), the delete marker and `dirty`. **No outbox:** pending pushes are the rows with `dirty = 1`. Settings sync by **denylist**: every key except the device-local `latex.storeEndpoint` and `panes:*`. `texCache`, `syncState`, `syncMeta` are never tracked or synced (FR-140).
 - Schema evolution: TipTap Migrations API (content) + Dexie versioned migrations (records).
+- A Dexie `.upgrade()` that changes rows of a synced table must stamp their `syncMeta` itself (changed units' clocks, `dirty = 1`): the capture middleware skips `versionchange` transactions, so an unstamped upgrade write is never pushed and loses every merge (FR-140).
 
 **Layer 4 — Optional encrypted sync (DR-013).** Off until the user links a device. A DBCore middleware in `persistence/sync/` captures every write to the synced tables (always stamps per-field HLC clocks, sync on or off; FR-140); merge is per field, content conflicts keep a visible `(conflict copy)` beside the original (FR-141). Everything leaves the device encrypted client-side (AES-256-GCM, 12-word recovery phrase, PAKE link codes; FR-142/143) to papr's own server (`server/`, Bun + SQLite; FR-144); the server never sees plaintext (NFR-08). Crypto/engine live in `lib/sync/` and lazy-load (NFR-01); `lib/sync/` never touches Dexie/OPFS directly.
 
@@ -127,11 +128,13 @@ src/
 ├── service-worker.ts        # unified SW (FR-130): Workbox app-shell precache
 │                            #   + /papr-tex/ resolver, one root scope (DR-011).
 │                            #   Resolver handler: lib/typeset/latex/papr-tex-handler.ts
-├── server/                  # (arrives S2) sync server: Bun.serve + bun:sqlite, admin CLI (DR-013)
 ├── scripts/
 │   └── build-tex-core.ts    # produces the LaTeX core pack + long-tail static store (DR-011)
 └── static/
     └── manifest.json
+
+server/                      # TOP LEVEL, not in src/ (arrives S2): the optional sync service,
+                             #   Bun.serve + bun:sqlite, admin CLI (DR-013); never shipped to the browser
 ```
 
 ### Workspace layout — the four pane types (NFR-05)
@@ -248,7 +251,7 @@ The wireframe wears a deliberate hand-drawn "sketch skin" that is a fidelity sig
 - Never blend typesetting (Typst/LaTeX) into the rich-text editor — it is its own mode.
 - Never build the wireframe sketch skin into production (see Design fidelity).
 - Never use ad-hoc hex colors — use the canonical tokens.
-- Never add server-side logic, API routes, or SSR. Fully static, client-only.
+- Never add server-side logic, API routes, or SSR to the app: it stays fully static and client-only. The separate, optional sync service lives in top-level `server/` (DR-013) and is never part of the app bundle.
 - Never add accounts, sign-in or third-party identity UI. Device sync (DR-013) is the only remote affordance, off by default (FR-113).
 - Never send unencrypted user data to the sync server (NFR-08).
 - Never write synced tables outside Dexie. The capture middleware must see every write (FR-140).
