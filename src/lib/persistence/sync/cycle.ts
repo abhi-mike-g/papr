@@ -166,7 +166,9 @@ async function pullAll(
 	let since = await getCursor();
 	for (;;) {
 		const page = await transport.pull(since);
-		const states: unknown[] = Array.isArray(page.states) ? page.states : [];
+		// Never skip a page silently: its cursor would move past states never applied.
+		if (!Array.isArray(page.states)) throw new Error('sync pull: malformed page (no states list)');
+		const states: unknown[] = page.states;
 		if (!Number.isSafeInteger(page.cursor) || page.cursor < 0)
 			throw new Error(`sync pull: invalid cursor ${String(page.cursor)}`);
 		totals.pulled += states.length;

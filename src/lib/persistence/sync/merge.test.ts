@@ -329,14 +329,21 @@ describe('survivesDelete + delete markers', () => {
 		);
 	});
 
-	it('a later marker without last keeps the earlier last (restore stays possible)', () => {
-		const earlier: DeleteMarker = { at: t2, seen: {}, last: { name: fv('A', t1) } };
-		const later: DeleteMarker = { at: t4, seen: {} };
-		for (const out of [
-			mergeStates(dead('projects', earlier), dead('projects', later)),
-			mergeStates(dead('projects', later), dead('projects', earlier))
-		]) {
-			expect(out.state.deleted).toEqual({ at: t4, seen: {}, last: earlier.last });
+	it('last comes strictly from the later marker, in either order (with or without last)', () => {
+		const withLast: DeleteMarker = { at: t2, seen: {}, last: { name: fv('A', t1) } };
+		const without: DeleteMarker = { at: t4, seen: {} };
+		const laterWith: DeleteMarker = { at: t5, seen: {}, last: { name: fv('B', t1) } };
+		const pairs: [DeleteMarker, DeleteMarker, DeleteMarker][] = [
+			[withLast, without, without], // a later marker without last drops the earlier last
+			[without, laterWith, laterWith]
+		];
+		for (const [x, y, later] of pairs) {
+			const xy = mergeStates(dead('projects', x), dead('projects', y)).state;
+			const yx = mergeStates(dead('projects', y), dead('projects', x)).state;
+			expect(xy).toEqual(yx);
+			// A device that only ever saw the later delete holds the very same marker, so
+			// devices that sameState-agree also agree on `last`.
+			expect(xy).toEqual(dead('projects', later));
 		}
 	});
 });

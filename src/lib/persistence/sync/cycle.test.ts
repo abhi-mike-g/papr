@@ -253,6 +253,16 @@ describe('syncCycle (FR-140, FR-141)', () => {
 		expect(await d.local.listDirty()).toHaveLength(1);
 	});
 
+	it('a page whose states are not an array is an error and keeps the cursor', async () => {
+		const d = await device('D');
+		await d.local.setCursor(4);
+		const { transport } = scripted([
+			{ states: null, cursor: 9, more: false } as unknown as PullPage
+		]);
+		await expect(d.cycle.syncCycle(transport)).rejects.toThrow(/malformed page/);
+		expect(await d.local.getCursor()).toBe(4);
+	});
+
 	it('a page that says "more" without advancing the cursor is an error', async () => {
 		const d = await device('D');
 		const { transport } = scripted([{ states: [], cursor: 0, more: true }]);

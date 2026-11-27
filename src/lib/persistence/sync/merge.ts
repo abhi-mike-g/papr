@@ -58,7 +58,12 @@ export function survivesDelete(live: RecordState, marker: DeleteMarker): boolean
 	return Object.entries(live.fields).some(([u, f]) => f.clock > (own(marker.seen, u) ?? HLC_ZERO));
 }
 
-/** One marker for two deletes: latest `at`, per-unit max `seen`, `last` from the later delete. */
+/**
+ * One marker for two deletes: latest `at`, per-unit max `seen`, and `last` strictly
+ * from the later delete (tie: remote), present or not. A fallback to the earlier
+ * `last` would let two devices hold different `last`s under markers sameState
+ * calls equal (it compares clocks only), so they would never converge.
+ */
 function mergeMarkers(local: DeleteMarker, remote: DeleteMarker): DeleteMarker {
 	const keys = new Set([...Object.keys(local.seen), ...Object.keys(remote.seen)]);
 	const seen = Object.fromEntries(
@@ -67,9 +72,7 @@ function mergeMarkers(local: DeleteMarker, remote: DeleteMarker): DeleteMarker {
 			maxHlc(own(local.seen, k) ?? HLC_ZERO, own(remote.seen, k) ?? HLC_ZERO)
 		])
 	);
-	const [later, earlier] = remote.at >= local.at ? [remote, local] : [local, remote];
-	// A later marker without `last` keeps the earlier one, so a project restore stays possible.
-	const last = later.last ?? earlier.last;
+	const { last } = remote.at >= local.at ? remote : local;
 	return { at: maxHlc(local.at, remote.at), seen, ...(last ? { last: copyFields(last) } : {}) };
 }
 
