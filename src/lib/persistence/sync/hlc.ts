@@ -32,10 +32,20 @@ export function deviceOfHlc(h: Hlc): string {
 	return parseHlc(h).deviceId;
 }
 
+/**
+ * The smallest clock after (ms, counter): the next counter, or once the counter
+ * is full the next millisecond at counter 0 — still greater, so order holds and
+ * no write ever fails while the wall clock lags an adopted clock (FR-140).
+ */
+function successor(ms: number, counter: number, deviceId: string): Hlc {
+	return counter + 1 < 36 ** COUNTER_WIDTH
+		? formatHlc(ms, counter + 1, deviceId)
+		: formatHlc(ms + 1, 0, deviceId);
+}
+
 export function tickHlc(last: Hlc, now: number, deviceId: string): Hlc {
 	const l = parseHlc(last);
-	const ms = Math.max(now, l.ms);
-	return formatHlc(ms, ms === l.ms ? l.counter + 1 : 0, deviceId);
+	return now > l.ms ? formatHlc(now, 0, deviceId) : successor(l.ms, l.counter, deviceId);
 }
 
 export function receiveHlc(last: Hlc, remote: Hlc, now: number, deviceId: string): Hlc {
@@ -45,7 +55,9 @@ export function receiveHlc(last: Hlc, remote: Hlc, now: number, deviceId: string
 	const counters: number[] = [];
 	if (ms === l.ms) counters.push(l.counter);
 	if (ms === r.ms) counters.push(r.counter);
-	return formatHlc(ms, counters.length ? Math.max(...counters) + 1 : 0, deviceId);
+	return counters.length
+		? successor(ms, Math.max(...counters), deviceId)
+		: formatHlc(ms, 0, deviceId);
 }
 
 export function maxHlc(...hs: Hlc[]): Hlc {

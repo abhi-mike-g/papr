@@ -742,4 +742,19 @@ describe('openClock', () => {
 		await clock.flush();
 		expect(put).not.toHaveBeenCalled();
 	});
+
+	it('a save still succeeds when the persisted clock has a full counter', async () => {
+		// E.g. after adopting a far-ahead remote clock and 36^4 writes since.
+		const full = formatHlc(Date.now() + 365 * 86_400_000, 36 ** 4 - 1, 'other');
+		const saved = db.sync.lastHlc;
+		try {
+			await db.syncState.put({ key: 'hlc', value: full });
+			const p = await createProject({ name: 'Still saves', type: 'note' });
+			const m = await mustMeta('projects', p.id);
+			expect(allClocks(m).every((c) => c > full)).toBe(true);
+			expect(parseHlc(m.clocks.name).ms).toBe(parseHlc(full).ms + 1);
+		} finally {
+			db.sync.lastHlc = saved;
+		}
+	});
 });

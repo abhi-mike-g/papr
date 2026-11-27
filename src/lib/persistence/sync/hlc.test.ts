@@ -61,6 +61,39 @@ describe('hlc', () => {
 		expect(l > r).toBe(true);
 	});
 
+	it('tick rolls a full counter over to the next millisecond instead of throwing', () => {
+		const last = formatHlc(5000, 36 ** 4 - 1, 'd');
+		const next = tickHlc(last, 1000, 'd');
+		expect(parseHlc(next)).toEqual({ ms: 5001, counter: 0, deviceId: 'd' });
+		expect(next > last).toBe(true);
+		expect(tickHlc(next, 1000, 'd') > next).toBe(true);
+	});
+
+	it('receive of a full-counter remote rolls over and orders after it', () => {
+		const r = formatHlc(5000, 36 ** 4 - 1, 'x');
+		const l = receiveHlc(HLC_ZERO, r, 1000, 'd');
+		expect(parseHlc(l)).toEqual({ ms: 5001, counter: 0, deviceId: 'd' });
+		expect(l > r).toBe(true);
+		// Local at the same millisecond with a full counter rolls over too.
+		const local = formatHlc(5000, 36 ** 4 - 1, 'd');
+		const l2 = receiveHlc(local, formatHlc(5000, 2, 'x'), 1000, 'd');
+		expect(l2 > local).toBe(true);
+	});
+
+	it('keeps issuing clocks after adopting a clock a year ahead (no write ever fails)', () => {
+		const now = 1795680000000;
+		const remote = formatHlc(now + 365 * 86400000, 0, 'x');
+		let h = receiveHlc(HLC_ZERO, remote, now, 'd');
+		// More local writes than one millisecond's counter holds (36^4), all
+		// while the wall clock is behind the adopted one.
+		for (let i = 0; i < 36 ** 4 + 10; i++) {
+			const next = tickHlc(h, now, 'd');
+			if (!(next > h)) throw new Error(`not increasing at ${i}: ${h} -> ${next}`);
+			h = next;
+		}
+		expect(parseHlc(h).ms).toBe(parseHlc(remote).ms + 1);
+	});
+
 	it('deviceOfHlc returns the suffix; maxHlc of none is HLC_ZERO', () => {
 		expect(deviceOfHlc(formatHlc(1, 1, 'abc'))).toBe('abc');
 		expect(maxHlc()).toBe(HLC_ZERO);
