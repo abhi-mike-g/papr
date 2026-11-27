@@ -88,6 +88,53 @@ describe('diagram-repo owner-keyed persistence (FR-044/045)', () => {
 		expect(await getThumbnailBlobByOwner('nope')).toBeNull();
 	});
 
+	it('an element the new scene lacks is kept as a deletion tombstone (FR-141)', async () => {
+		// papr's stored form: the canvas serializes non-deleted elements only.
+		const scene = (elements: object[]) =>
+			blob(JSON.stringify({ type: 'excalidraw', elements, appState: { gridSize: null } }));
+		const x = { id: 'x', type: 'rectangle', version: 3, versionNonce: 11 };
+		const y = { id: 'y', type: 'ellipse', version: 1, versionNonce: 22 };
+		const stored = async () => JSON.parse(await (await getSceneBlobByOwner('board'))!.text());
+
+		const record = await saveScene({ ownerRef: 'board', scene: scene([x, y]) });
+		await saveScene({ id: record.id, ownerRef: 'board', scene: scene([y]) });
+
+		const first = await stored();
+		expect(first.appState).toEqual({ gridSize: null });
+		expect(first.elements).toEqual([
+			y,
+			{ ...x, isDeleted: true, version: 4, versionNonce: expect.any(Number) }
+		]);
+		expect(Number.isInteger(first.elements[1].versionNonce)).toBe(true);
+
+		// A later save still lacking x keeps the tombstone exactly as it was.
+		const y2 = { ...y, version: 2, versionNonce: 33 };
+		await saveScene({ id: record.id, ownerRef: 'board', scene: scene([y2]) });
+		expect((await stored()).elements).toEqual([y2, first.elements[1]]);
+
+		// An element the new scene has is written as given, even over a tombstone.
+		const xBack = { ...x, version: 9, versionNonce: 44 };
+		await saveScene({ id: record.id, ownerRef: 'board', scene: scene([y2, xBack]) });
+		expect((await stored()).elements).toEqual([y2, xBack]);
+	});
+
+	it('carries deletions forward from a synced-in (versioned) scene ref', async () => {
+		const record = await saveScene({ ownerRef: 'board', scene: blob('{"elements":[]}') });
+		const synced = `diagrams/${record.id}/scene-remote`;
+		memory.set(
+			synced,
+			blob(JSON.stringify({ elements: [{ id: 'r', version: 1, versionNonce: 5 }] }))
+		);
+		await db.diagrams.update(record.id, { sceneRef: synced });
+
+		await saveScene({ id: record.id, ownerRef: 'board', scene: blob('{"elements":[]}') });
+
+		const stored = JSON.parse(await (await getSceneBlobByOwner('board'))!.text());
+		expect(stored.elements).toEqual([
+			{ id: 'r', isDeleted: true, version: 2, versionNonce: expect.any(Number) }
+		]);
+	});
+
 	it('deleteDiagramByOwner removes the record and every OPFS blob (FR-044)', async () => {
 		const record = await saveScene({
 			ownerRef: 'embed-3',

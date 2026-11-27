@@ -356,6 +356,45 @@ describe('two devices converge (FR-140, FR-141)', () => {
 		expect(await countCopies(B)).toBe(0);
 	});
 
+	it('a stroke deleted on one machine stays deleted on both', async () => {
+		// papr's real stored form: the canvas serializes non-deleted elements only
+		// (no isDeleted markers), saved through saveScene.
+		const live = async (d: Device, id: string) => {
+			const state = await d.local.readRecordState('diagrams', id);
+			return sceneOf(state?.fields.scene?.value)
+				.filter((e) => !e.isDeleted)
+				.map((e) => e.id)
+				.sort();
+		};
+		const A = await device('A');
+		const B = await device('B');
+		const board = await A.projects.createProject({ name: 'Board', type: 'diagram' });
+		const rec = await A.diagrams.saveScene({
+			ownerRef: board.id,
+			scene: sceneBlob([el('x'), el('y')])
+		});
+		await syncAll(A, B);
+
+		// A deletes x: its canvas simply omits it.
+		at(A, 1_000);
+		await A.diagrams.saveScene({ id: rec.id, ownerRef: board.id, scene: sceneBlob([el('y')]) });
+		await syncAll(A, B, A);
+		for (const d of [A, B]) expect(await live(d, rec.id)).toEqual(['y']);
+
+		// B's canvas (loaded from the synced scene) saves its own edit, again
+		// without the tombstone: x must not come back.
+		at(B, 2_000);
+		await B.diagrams.saveScene({
+			id: rec.id,
+			ownerRef: board.id,
+			scene: sceneBlob([el('y', 2), el('z')])
+		});
+		await syncAll(B, A, B);
+
+		for (const d of [A, B]) expect(await live(d, rec.id)).toEqual(['y', 'z']);
+		expect(await syncedRows(B)).toEqual(await syncedRows(A));
+	});
+
 	it('delete vs edit: the edit restores the project', async () => {
 		const { A, B, p, chapters } = await sharedBook();
 		const [one, two, three] = chapters;
