@@ -383,7 +383,7 @@ Each FR: a testable statement + acceptance criteria (AC). Screens/modules are in
 - **FR-042 Embedded draw-alongside.** Insert → diagram opens a pane beside the document. (INT-06)
 - **FR-043 Dock ⇄ float.** ⧉ pops the pane into a floating window resizable in both dimensions; ⇥ snaps it back. Toolbar + inspector work in both and adapt to space. *AC:* state toggles both ways; canvas content preserved across the switch. (INT-06)
 - **FR-044 Embed node.** Inserting places an `excalidrawEmbed` node rendering an inline SVG thumbnail; double-click re-opens the editor. *AC:* thumbnail updates on edit; node round-trips.
-- **FR-045 Scene persistence.** Scenes persist to OPFS via `diagram-repo`; a `diagrams` record holds `sceneRef` + `thumbnail`. *AC:* scene reloads byte-faithfully.
+- **FR-045 Scene persistence.** Scenes persist to OPFS via `diagram-repo`; a `diagrams` record holds `sceneRef` + `thumbnail`. The stored scene keeps a **minimal tombstone** `{id, type, isDeleted: true, version, versionNonce, updated}` for each deleted element, so a merge can tell a deletion from an element it has not seen (FR-141). A tombstone holds no deleted content. Every reader of a stored scene (canvas load, standalone export) skips `isDeleted` elements: Excalidraw's `restore()` throws on minimal freedraw/line/arrow tombstones. *AC:* scene reloads byte-faithfully; a deleted element reloads as absent, and its text and points are not in the stored file.
 
 ### F — Typesetting: Typst & LaTeX (SCR-05)
 - **FR-050 Typeset project.** Multi-file tree · source editor · live preview, for both engines behind one `CompilerEngine` (DR-005). *AC:* Typst fonts are bundled/self-hosted (OPFS, the data model's "Typst font assets") and **never fetched from a CDN at runtime** — typst.ts's default CDN font loading is disabled (spike finding: it fetches ~3.7 MB of fonts at init; local-first requires self-hosting).
@@ -531,7 +531,7 @@ Capability → FRs → primary Screen(s) → owning Module(s).
 **S1 — Change tracking + merge:** FR-140/141 — Dexie v2, capture middleware, clocks, markers, remote-apply, conflict copies; fully local, tested with two in-memory DBs.
 **S2 — Sync server:** FR-144 — `server/` with all endpoints, quotas, retention, admin CLI, tests.
 **S3 — Crypto + linking:** FR-142/143 — key derivation, recovery phrase, record/blob encryption, PAKE linking, tested against the real server.
-**S4 — Engine + live views:** FR-145/146 — scheduler, Web Locks, initial upload/download, blobs, offline queue, error states, remote-change events into dashboard / workspace / open editor.
+**S4 — Engine + live views:** FR-145/146 — scheduler, Web Locks, initial upload/download, blobs, offline queue, error states, remote-change events into dashboard / workspace / open editor. **Blockers carried from S1** (both must land before sync runs for users; details in `docs/superpowers/specs/2026-11-28-sync-s1-followups.md`): the open diagram canvas merges incoming scenes before its next autosave (FR-146); image bytes referenced only by tombstones are dropped, never carried back by the scene `files` union.
 **S5 — UI:** FR-147 — CMP-27–30, SCR-11, SCR-09 Sync section, status bar, copy changes, e2e flows.
 **S6 — Ship:** `Deploy.md` (VPS + Caddy + systemd + SQLite/blob backups), CI runs server tests, NFR-07/08 audits.
 

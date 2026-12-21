@@ -70,11 +70,11 @@ must handle it. Items marked **BLOCKER** must land before automatic sync runs fo
 - Consider merging `tags` and `metadata.labels` as a union. Today a whole-unit last-writer-wins loses one of two
   concurrently added labels.
 
-## Spec gaps to fix with the next spec commit
+## Spec gaps
 
-- The stored-scene contract is recorded only in code: `saveScene` writes minimal tombstones, and every reader must
-  skip `isDeleted` (Excalidraw's `restore()` throws on minimal freedraw/line/arrow tombstones). Add it to
-  FR-045/FR-141 or design §6.2.
+- ~~The stored-scene contract is recorded only in code.~~ Done on 2026-12-22: FR-045 now records the minimal
+  tombstones and the rule that every reader skips `isDeleted`. The same commit adds both S4 blockers to the S4
+  line in `ARCHITECTURE.md` §14, so a session started from that line sees them.
 
 ## Test-suite notes
 
