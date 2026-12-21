@@ -12,7 +12,7 @@
 	// The pipeline module is dynamically imported so paged.js and the renderer
 	// never enter the editor chunk (NFR-01).
 	import { getDocument } from '$lib/persistence/document-repo';
-	import { estimateWords, paginateGuard } from './layout-view';
+	import { estimateWords, paginateGuard, PAGINATE_WARN_WORDS } from './layout-view';
 	import type { PageSetup } from './page-setup';
 	import type { DocumentId, PmDocJson } from '$lib/shared/types';
 
@@ -39,7 +39,7 @@
 	/** Set by "Paginate anyway" past the confirm threshold (NFR-06). */
 	let forced = $state(false);
 
-	const slow = $derived(phase !== 'confirm' && words >= 20_000);
+	const slow = $derived(phase !== 'confirm' && words >= PAGINATE_WARN_WORDS);
 
 	async function run(target: HTMLElement, id: DocumentId, pageSetup: PageSetup, force: boolean) {
 		phase = 'loading';

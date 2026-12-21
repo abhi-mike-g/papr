@@ -1,4 +1,30 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * Read a persisted setting straight from IndexedDB. The toggle applies the theme
+ * synchronously but writes it asynchronously, so polling this before a reload
+ * makes "persists across reload" deterministic rather than racing the commit.
+ */
+function persistedSetting(page: Page, key: string): Promise<unknown> {
+	return page.evaluate(
+		(k) =>
+			new Promise((resolve) => {
+				const req = indexedDB.open('papr');
+				req.onsuccess = () => {
+					try {
+						const store = req.result.transaction('settings', 'readonly').objectStore('settings');
+						const get = store.get(k);
+						get.onsuccess = () => resolve(get.result ? get.result.value : null);
+						get.onerror = () => resolve(null);
+					} catch {
+						resolve(null);
+					}
+				};
+				req.onerror = () => resolve(null);
+			}),
+		key
+	);
+}
 
 test('shell boots: toolbar, status bar and durability indicator render', async ({ page }) => {
 	await page.goto('/');
@@ -18,6 +44,9 @@ test('theme toggles via data-theme and persists across reload (FR-121)', async (
 	await page.getByTestId('theme-toggle').click();
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
+	// Wait for the write to commit before reloading — otherwise the reload can
+	// tear the page down mid-transaction and the choice is genuinely lost.
+	await expect.poll(() => persistedSetting(page, 'theme')).toBe('dark');
 	await page.reload();
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 

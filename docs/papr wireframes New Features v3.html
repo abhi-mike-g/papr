@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>papr — wireframes v3 · collaboration &amp; export</title>
+<template id="__bundler_thumbnail" data-bg-color="#2f6db0">
+  <svg viewBox="0 0 120 80" xmlns="http://www.w3.org/2000/svg">
+    <rect x="24" y="16" width="72" height="48" rx="7" fill="#fff"></rect>
+    <rect x="32" y="26" width="34" height="4" rx="2" fill="#cfcabd"></rect>
+    <rect x="32" y="36" width="46" height="3" rx="1.5" fill="#e2dfd7"></rect>
+    <rect x="32" y="43" width="40" height="3" rx="1.5" fill="#e2dfd7"></rect>
+    <circle cx="80" cy="52" r="7" fill="#2f6db0"></circle>
+    <circle cx="70" cy="52" r="7" fill="#8a5cc4"></circle>
+  </svg>
+</template>
+<link rel="stylesheet" href="css/v3.css">
+</head>
+<body class="notes">
+
+<div class="top">
+  <div class="top-in">
+    <img src="assets/papr-icon.png" alt="papr">
+    <h1>papr</h1>
+    <span class="v">wireframe v3</span>
+    <span class="meta">collaboration &amp; export · post-MVP</span>
+    <span class="sp"></span>
+    <span class="meta">production styling · wireframe fidelity</span>
+  </div>
+  <div class="tabs" id="tabs"></div>
+</div>
+
+<div class="sub">
+  <span class="ttl" id="ptitle"></span>
+  <span class="dsc" id="pdesc"></span>
+  <div class="frames" id="frames"></div>
+  <span class="sp"></span>
+  <div class="tg on" id="tg-notes"><span class="sw"></span> intent notes</div>
+</div>
+
+<div class="stage">
+<section class="page" id="pg-account" data-tab="No account" data-desc="the logged-out state is the default state — and it does not change">
+
+<div class="frame" data-kind="STATE " data-name="Today, unchanged">
+  <div class="screen">
+    <div class="tbar"><i></i><i></i><i></i><span class="u">papr — The Salt Road</span></div>
+    <div class="app">
+      <div class="rail">
+        <img src="assets/papr-icon.png" alt="papr" style="width:26px;height:26px;margin-bottom:4px">
+        <div class="ico lg on">▤</div><div class="ico lg">▦</div><div class="ico lg">⌕</div><div class="ico lg">◇</div>
+        <div style="flex:1"></div><div class="ico lg">⚙</div>
+      </div>
+      <div class="side">
+        <div class="pane-hd">Binder<span class="sp"></span><span class="ico" style="width:22px;height:22px">＋</span></div>
+        <div class="pane-bd" style="gap:2px">
+          <div class="row"><span class="meta">▾</span><span class="nm" style="font-weight:600">Manuscript</span></div>
+          <div class="row i1"><span class="dot g"></span><span class="nm">Ch.1 — Arrival</span></div>
+          <div class="row i1"><span class="dot g"></span><span class="nm">Ch.2 — The Market</span></div>
+          <div class="row i1 sel"><span class="dot y"></span><span class="nm">Ch.3 — Salt</span></div>
+          <div class="row i1"><span class="dot r"></span><span class="nm">Ch.4 — Storm</span></div>
+          <div class="row"><span class="meta">▸</span><span class="nm" style="font-weight:600">Characters</span></div>
+          <div class="row"><span class="meta">▸</span><span class="nm" style="font-weight:600">Research</span></div>
+        </div>
+      </div>
+      <div class="main">
+        <div class="toolbar">
+          <span class="meta">Manuscript ›</span><b style="font-size:13.5px">Ch.3 — Salt</b>
+          <span class="sp"></span>
+          <span class="ico">B</span><span class="ico"><i>I</i></span><span class="ico">H1</span>
+          <span class="btn">＋ Insert</span><span class="ico" data-t="dots">⋯</span>
+        </div>
+        <div class="canvas"><div class="doc">
+          <div class="h-ph"></div>
+          <div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div><div class="tl"></div></div>
+          <div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div><div class="tl"></div><div class="tl"></div></div>
+          <div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div></div>
+        </div></div>
+        <div class="statusbar"><span>4,920 words</span><span>Ch.3 of 12</span><span class="sp"></span>
+          <span class="chip chip--local" data-t="save"><span class="dt"></span>Saved locally</span></div>
+      </div>
+      <div class="inspector">
+        <div class="pane-hd">Inspector</div>
+        <div class="pane-bd">
+          <div class="sec-lbl">Synopsis</div>
+          <div class="card" style="gap:6px"><div class="tl"></div><div class="tl"></div><div class="tl" style="width:55%"></div></div>
+          <div class="sec-lbl">Label</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip"><span class="dt" style="background:#c9a227"></span>plot</span><span class="chip"><span class="dt" style="background:var(--u2)"></span>POV: Mara</span></div>
+          <div class="sec-lbl">Status</div>
+          <div><span class="chip chip--warn"><span class="dt"></span>Needs edit</span></div>
+          <div class="sec-lbl">Snapshots</div>
+          <div class="row" style="justify-content:space-between"><span class="nm">v3 — before revision</span><span class="meta">2d</span></div>
+          <div class="row" style="justify-content:space-between"><span class="nm">v2 — after beta read</span><span class="meta">5d</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="pin" data-for="[data-t=save]">1</div>
+    <div class="pin" data-for="[data-t=dots]" data-side="below">2</div>
+  </div>
+  <div class="note"><span class="tagl">BASELINE</span><div><b>This is today's app, and collaboration changes none of it.</b> A user who never signs in sees zero new chrome: no avatar slot, no Share button in the toolbar, no sync spinner, no badge, no "try collaboration" tooltip, no banner. <b>1</b> The only network-adjacent element is the status chip that already exists — and it reads <b>"Saved locally"</b> in neutral grey, never amber or red. Local-only is a <i>success</i> state in papr, not a degraded one; styling it as a warning would be the single fastest way to break the product's promise. <b>2</b> Sharing is reachable but not advertised: it lives in the project <b>⋯</b> menu (which exists today) and in Settings › Account. Nothing pulls the user toward an account.</div></div>
+  <div class="note warnn"><span class="tagl">RULE</span><div>Every collaboration surface in this document is <b>additive and opt-in</b>. If a screen would look different for a logged-out user in any way other than a menu item they must go looking for, it is wrong.</div></div>
+</div>
+
+<div class="frame" data-kind="STATE " data-name="Where sign-in lives">
+  <div class="duo">
+    <div class="screen">
+      <div class="tbar"><i></i><i></i><i></i><span class="u">project ⋯ menu</span></div>
+      <div class="app">
+        <div class="main" style="position:relative">
+          <div class="toolbar"><span class="meta">Manuscript ›</span><b style="font-size:13.5px">Ch.3 — Salt</b><span class="sp"></span><span class="btn">＋ Insert</span><span class="ico on">⋯</span></div>
+          <div class="canvas"><div class="doc narrow">
+            <div class="h-ph"></div>
+            <div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div><div class="tl"></div></div>
+            <div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div></div>
+          </div></div>
+          <div class="statusbar"><span>4,920 words</span><span class="sp"></span><span class="chip chip--local"><span class="dt"></span>Saved locally</span></div>
+          <div style="position:absolute;top:46px;right:12px;width:224px;background:var(--surface);border:1px solid var(--line-2);border-radius:var(--r2);box-shadow:var(--sh3);padding:5px;z-index:20">
+            <div class="row"><span class="nm">Rename…</span></div>
+            <div class="row"><span class="nm">Duplicate</span></div>
+            <div class="row"><span class="nm">Export…</span><span class="meta">⌘E</span></div>
+            <div class="hr"></div>
+            <div class="row" data-t="sharerow"><span class="nm">Share…</span><span class="chip chip--info" style="height:18px;font-size:10px">needs account</span></div>
+            <div class="hr"></div>
+            <div class="row" style="color:var(--danger)"><span class="nm">Move to Trash</span></div>
+          </div>
+          <div class="pin" data-for="[data-t=sharerow]">1</div>
+        </div>
+      </div>
+    </div>
+    <div class="screen">
+      <div class="tbar"><i></i><i></i><i></i><span class="u">Settings › Account</span></div>
+      <div class="app">
+        <div class="side">
+          <div class="pane-hd">Settings</div>
+          <div class="pane-bd" style="gap:2px">
+            <div class="row"><span class="nm">General</span></div>
+            <div class="row"><span class="nm">Editor</span></div>
+            <div class="row"><span class="nm">Appearance</span></div>
+            <div class="row"><span class="nm">Keybindings</span></div>
+            <div class="row"><span class="nm">Export</span></div>
+            <div class="row"><span class="nm">Storage &amp; backup</span></div>
+            <div class="row sel"><span class="nm">Account &amp; sharing</span></div>
+            <div class="row"><span class="nm">About</span></div>
+          </div>
+        </div>
+        <div class="main">
+          <div class="toolbar"><b style="font-size:13.5px">Account &amp; sharing</b></div>
+          <div class="canvas" style="padding:20px 22px;justify-content:stretch">
+            <div style="display:flex;flex-direction:column;gap:14px;width:100%">
+              <div class="card" style="gap:11px">
+                <div style="display:flex;align-items:center;gap:11px">
+                  <div class="avatar lg u0">?</div>
+                  <div style="flex:1"><div style="font-weight:600;font-size:13.5px">Not signed in</div><div style="font-size:12px;color:var(--ink-3);margin-top:2px">papr works fully without an account. All 24 projects are on this device.</div></div>
+                  <button class="btn primary">Sign in</button>
+                </div>
+              </div>
+              <div class="card" style="gap:9px" data-t="promise">
+                <div style="font-weight:600;font-size:12.5px">What an account adds</div>
+                <div style="font-size:12px;color:var(--ink-2);line-height:1.6">· Share a project with other people, with roles<br>· Real-time editing and comments<br>· Sync <i>the projects you choose</i> between your own devices</div>
+                <div class="hr"></div>
+                <div style="font-size:12px;color:var(--ink-2);line-height:1.6"><b>What it does not change:</b> papr still opens and edits offline, files still live on this disk, and <b>no project is uploaded until you share or sync it explicitly.</b></div>
+              </div>
+              <div class="pin" data-for="[data-t=promise]" data-side="tr">2</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="note"><span class="tagl">INTENT</span><div><b>Two entry points, both of which the user has to walk to.</b> <b>1</b> Contextual — the ⋯ menu already exists, so "Share…" is discoverable at the moment of intent, tagged <i>needs account</i> so the requirement is honest before the click, not after. <b>2</b> Deliberate — a Settings section for people who came looking. Framing matters here: the panel leads with "papr works fully without an account", and spends as much space on <i>what does not change</i> as on what the account adds. The sentence carrying the whole promise: <b>no project is uploaded until you share or sync it explicitly.</b></div></div>
+</div>
+
+<div class="frame" data-kind="STATE " data-name="Sign-in sheet">
+  <div class="screen">
+    <div class="tbar"><i></i><i></i><i></i><span class="u">papr — The Salt Road</span></div>
+    <div class="app">
+      <div class="rail"><img src="assets/papr-icon.png" alt="papr" style="width:26px;height:26px;margin-bottom:4px"><div class="ico lg on">▤</div><div class="ico lg">▦</div><div class="ico lg">⌕</div><div style="flex:1"></div><div class="ico lg">⚙</div></div>
+      <div class="side"><div class="pane-hd">Binder</div><div class="pane-bd" style="gap:2px">
+        <div class="row"><span class="meta">▾</span><span class="nm" style="font-weight:600">Manuscript</span></div>
+        <div class="row i1"><span class="dot g"></span><span class="nm">Ch.1 — Arrival</span></div>
+        <div class="row i1 sel"><span class="dot y"></span><span class="nm">Ch.3 — Salt</span></div>
+      </div></div>
+      <div class="main">
+        <div class="toolbar"><b style="font-size:13.5px">Ch.3 — Salt</b><span class="sp"></span><span class="btn">＋ Insert</span></div>
+        <div class="canvas"><div class="doc narrow"><div class="h-ph"></div><div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div></div></div></div>
+        <div class="statusbar"><span>4,920 words</span><span class="sp"></span><span class="chip chip--local"><span class="dt"></span>Saved locally</span></div>
+      </div>
+    </div>
+    <div class="ovl">
+      <div class="modal" style="width:430px">
+        <div class="modal-hd"><h3>Sign in to papr</h3><span class="sp"></span><span class="ico">✕</span></div>
+        <div class="modal-bd" style="gap:12px">
+          <div style="font-size:12.5px;color:var(--ink-2);line-height:1.55">An account is only used to share projects and sync between your devices. You can keep using papr without one.</div>
+          <div class="field"><span class="label">Email</span><input class="input" placeholder="you@example.com"></div>
+          <button class="btn primary wide">Email me a sign-in link</button>
+          <div style="display:flex;align-items:center;gap:9px;color:var(--ink-3);font-size:11.5px"><div style="flex:1;height:1px;background:var(--line)"></div>or<div style="flex:1;height:1px;background:var(--line)"></div></div>
+          <button class="btn wide">Use a passkey</button>
+          <div class="hr"></div>
+          <div class="card" style="background:var(--panel);gap:7px" data-t="nopload">
+            <div style="font-weight:600;font-size:12px">Signing in does not upload anything</div>
+            <div style="font-size:11.5px;color:var(--ink-2);line-height:1.6">Your 24 projects stay local. Sync is turned on <b>per project</b>, by you, from that project's Share panel.</div>
+          </div>
+        </div>
+        <div class="modal-ft"><span class="meta">End-to-end encrypted.</span><span class="sp"></span><button class="btn" data-t="keeplocal">Keep working locally</button></div>
+      </div>
+    </div>
+    <div class="pin" data-for="[data-t=nopload]" data-side="tr">1</div>
+    <div class="pin" data-for="[data-t=keeplocal]">2</div>
+  </div>
+  <div class="note"><span class="tagl">INTENT</span><div>A <b>dismissible sheet, never a wall</b> — it appears only after a deliberate click, the editor stays live behind it, and the dismiss action is labelled <b>"Keep working locally"</b> <b>2</b> rather than "Cancel", so declining reads as a legitimate choice instead of an abandoned task. <b>1</b> The panel restating <i>"signing in does not upload anything — sync is per project"</i> is the load-bearing piece: it decouples <i>having an account</i> from <i>giving up local-only</i>, which is the fear this screen exists to answer.</div></div>
+</div>
+
+</section>
+
+<section class="page" id="pg-share" data-tab="Share &amp; roles" data-desc="invite by email or link · view / comment / edit · revoking access">
+
+<div class="frame" data-kind="" data-name="Share dialog">
+  <div class="screen">
+    <div class="tbar"><i></i><i></i><i></i><span class="u">papr — The Salt Road</span></div>
+    <div class="app">
+      <div class="rail"><img src="assets/papr-icon.png" alt="papr" style="width:26px;height:26px;margin-bottom:4px"><div class="ico lg on">▤</div><div class="ico lg">▦</div><div class="ico lg">⌕</div><div style="flex:1"></div><div class="ico lg">⚙</div></div>
+      <div class="side"><div class="pane-hd">Binder</div><div class="pane-bd" style="gap:2px">
+        <div class="row"><span class="meta">▾</span><span class="nm" style="font-weight:600">Manuscript</span></div>
+        <div class="row i1"><span class="dot g"></span><span class="nm">Ch.1 — Arrival</span></div>
+        <div class="row i1 sel"><span class="dot y"></span><span class="nm">Ch.3 — Salt</span></div>
+        <div class="row i1"><span class="dot r"></span><span class="nm">Ch.4 — Storm</span></div>
+      </div></div>
+      <div class="main">
+        <div class="toolbar"><b style="font-size:13.5px">Ch.3 — Salt</b><span class="sp"></span><div class="stack"><span class="avatar u1">AO</span></div><span class="btn">Share</span></div>
+        <div class="canvas"><div class="doc narrow"><div class="h-ph"></div><div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div></div></div></div>
+        <div class="statusbar"><span>4,920 words</span><span class="sp"></span><span class="chip chip--local"><span class="dt"></span>Saved locally</span></div>
+      </div>
+    </div>
+    <div class="ovl">
+      <div class="modal">
+        <div class="modal-hd"><h3>Share “The Salt Road”</h3><span class="sp"></span>
+          <div class="seg" data-seg="share"><button class="seg-btn on" data-v="people">People</button><button class="seg-btn" data-v="link">Link</button></div>
+          <span class="ico">✕</span></div>
+        <div class="modal-bd" data-segpanel="share" data-v="people" style="gap:13px">
+          <div style="display:flex;gap:8px">
+            <input class="input" placeholder="Invite by email — comma-separated for several" style="flex:1">
+            <select class="select" style="width:132px"><option>Can edit</option><option>Can comment</option><option>Can view</option></select>
+            <button class="btn primary">Invite</button>
+          </div>
+          <div class="hr"></div>
+          <div style="display:flex;flex-direction:column;gap:3px">
+            <div class="row" style="cursor:default"><span class="avatar sm u1">AO</span><span class="nm"><b>Ada Okonkwo</b> (you)</span><span class="meta">Owner</span></div>
+            <div class="row" style="cursor:default"><span class="avatar sm u2">MB</span><span class="nm">Mara Brandt<div class="meta" style="margin-top:1px">mara@example.com · joined 3 days ago</div></span>
+              <select class="select sm" style="width:124px"><option>Can edit</option><option>Can comment</option><option>Can view</option></select>
+              <button class="btn sm danger" data-revoke="Mara Brandt">Remove</button></div>
+            <div class="row" style="cursor:default"><span class="avatar sm u3">JL</span><span class="nm">Jon Lever<div class="meta" style="margin-top:1px">jon@example.com · editor at Fen Press</div></span>
+              <select class="select sm" style="width:124px"><option>Can comment</option><option>Can edit</option><option>Can view</option></select>
+              <button class="btn sm danger" data-revoke="Jon Lever">Remove</button></div>
+            <div class="row" style="cursor:default"><span class="avatar sm u0">?</span><span class="nm" style="color:var(--ink-3)">sam@example.com<div class="meta" style="margin-top:1px">Invited 2h ago — not accepted</div></span>
+              <button class="btn sm">Resend</button><button class="btn sm danger" data-revoke="sam@example.com">Cancel</button></div>
+          </div>
+          <div class="hr"></div>
+          <div style="display:flex;flex-direction:column;gap:7px">
+            <div class="sec-lbl" data-t="rolelbl">What each role can do</div>
+            <div class="grid2" style="gap:7px">
+              <div class="card" style="padding:9px;gap:3px"><div style="font-size:12px;font-weight:600">Can view</div><div style="font-size:11px;color:var(--ink-3);line-height:1.4">Read the manuscript and resolved threads. No export of source files.</div></div>
+              <div class="card" style="padding:9px;gap:3px" data-t="rolecomment"><div style="font-size:12px;font-weight:600">Can comment</div><div style="font-size:11px;color:var(--ink-3);line-height:1.4">Adds comments and suggestions. Cannot change the text. <b>The default for editors and beta readers.</b></div></div>
+              <div class="card" style="padding:9px;gap:3px"><div style="font-size:12px;font-weight:600">Can edit</div><div style="font-size:11px;color:var(--ink-3);line-height:1.4">Full editing, including the binder. Cannot delete the project or change sharing.</div></div>
+              <div class="card" style="padding:9px;gap:3px"><div style="font-size:12px;font-weight:600">Owner</div><div style="font-size:11px;color:var(--ink-3);line-height:1.4">You. Controls sharing, sync, and deletion. Transferable.</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-bd hidden" data-segpanel="share" data-v="link" style="gap:13px">
+          <div class="opt-row"><div class="lft"><div class="t">Anyone with the link</div><div class="d">Off by default. A link is weaker than an invitation — no identity, no revoking a single person.</div></div>
+            <div class="tg on" style="pointer-events:none"><span class="sw"></span></div></div>
+          <div style="display:flex;gap:8px">
+            <input class="input" value="https://papr.app/s/9f2a-salt-road" style="flex:1;font-family:var(--mono);font-size:11.5px">
+            <select class="select" style="width:132px"><option>Can comment</option><option>Can view</option><option>Can edit</option></select>
+            <button class="btn">Copy</button>
+          </div>
+          <div class="grid2">
+            <div class="field"><span class="label">Expires</span><select class="select"><option>In 7 days</option><option>In 30 days</option><option>Never</option></select></div>
+            <div class="field"><span class="label">Passphrase</span><input class="input" placeholder="Optional"></div>
+          </div>
+          <div class="hr"></div>
+          <div class="opt-row"><div class="lft"><div class="t">Rotate link</div><div class="d">Invalidates the current URL immediately. Anyone using it loses access.</div></div><button class="btn sm danger">Rotate</button></div>
+          <div class="card" style="background:var(--panel);gap:5px">
+            <div style="font-size:12px;font-weight:600">3 people have opened this link</div>
+            <div class="meta">Last opened 40 minutes ago · anonymous readers appear as “Guest” with a grey cursor</div>
+          </div>
+        </div>
+        <div class="modal-ft" data-t="ft">
+          <span class="chip chip--info"><span class="dt"></span>Sharing turns on sync for this project</span>
+          <span class="meta">Your other 23 projects stay local.</span>
+          <span class="sp"></span><button class="btn">Done</button>
+        </div>
+      </div>
+    </div>
+    <div class="pin" data-for="[data-t=ft]" data-side="tr">1</div>
+    <div class="pin" data-for="[data-t=rolelbl]" data-side="right">2</div>
+  </div>
+  <div class="note"><span class="tagl">INTENT</span><div><b>Sharing is scoped to one project, and the dialog says so at the moment of commitment.</b> <b>1</b> The footer is permanent, not a one-time toast: sharing <i>is</i> the act that turns on sync, and the user is told the blast radius ("your other 23 projects stay local") every time they open this panel. <b>2</b> Roles are explained inline rather than hidden behind a help link, because the interesting default is <b>Can comment</b> — the mode most writers actually want for editors and beta readers, and the one a generic share dialog usually buries under "Can edit".</div></div>
+  <div class="note"><span class="tagl">DETAIL</span><div>Revoking is one click with an <b>Undo</b> in place of a confirm dialog — the destructive-action pattern papr already uses for Trash. Pending invitees are visually distinct (grey ring, no initials) so "invited" is never mistaken for "has access". Link sharing is deliberately the second tab and starts off: it is the weaker security model, and the copy says why rather than assuming the user knows.</div></div>
+</div>
+
+</section>
+
+<section class="page" id="pg-presence" data-tab="Presence" data-desc="who is here, where they are, and what they are touching">
+
+<div class="frame" data-kind="" data-name="Live session">
+  <div class="screen">
+    <div class="tbar"><i></i><i></i><i></i><span class="u">papr — The Salt Road · shared</span></div>
+    <div class="app">
+      <div class="rail"><img src="assets/papr-icon.png" alt="papr" style="width:26px;height:26px;margin-bottom:4px"><div class="ico lg on">▤</div><div class="ico lg">▦</div><div class="ico lg">⌕</div><div class="ico lg">◇</div><div style="flex:1"></div><div class="ico lg">⚙</div></div>
+      <div class="side">
+        <div class="pane-hd">Binder<span class="sp"></span><span class="ico" style="width:22px;height:22px">＋</span></div>
+        <div class="pane-bd" style="gap:2px">
+          <div class="row"><span class="meta">▾</span><span class="nm" style="font-weight:600">Manuscript</span></div>
+          <div class="row i1"><span class="dot g"></span><span class="nm">Ch.1 — Arrival</span></div>
+          <div class="row i1"><span class="dot g"></span><span class="nm">Ch.2 — The Market</span><span class="avatar sm u3" data-t="binderav">JL</span></div>
+          <div class="row i1 sel"><span class="dot y"></span><span class="nm">Ch.3 — Salt</span><span class="avatar sm u2">MB</span></div>
+          <div class="row i1"><span class="dot r"></span><span class="nm">Ch.4 — Storm</span></div>
+          <div class="row"><span class="meta">▸</span><span class="nm" style="font-weight:600">Characters</span></div>
+          <div class="row"><span class="meta">▸</span><span class="nm" style="font-weight:600">Research</span><span class="avatar sm u4">SK</span></div>
+        </div>
+      </div>
+      <div class="main">
+        <div class="toolbar">
+          <span class="meta">Manuscript ›</span><b style="font-size:13.5px">Ch.3 — Salt</b>
+          <span class="sp"></span>
+          <div class="stack" data-t="stack"><span class="avatar u1">AO</span><span class="avatar u2">MB</span><span class="avatar u3">JL</span><span class="avatar u4">SK</span></div>
+          <span class="btn">Share</span><span class="ico">⋯</span>
+        </div>
+        <div class="canvas"><div class="doc">
+          <div class="h-ph"></div>
+          <div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div><div class="tl"></div></div>
+          <div class="blk" style="position:relative">
+            <div class="tl"></div>
+            <div class="selhl" style="background:var(--u2);left:0;top:16px;width:78%;height:9px"></div>
+            <div class="tl"></div><div class="tl"></div><div class="tl"></div>
+            <div class="caretline" style="background:var(--u2);left:78%;top:14px;height:13px"></div>
+            <div class="cursor c1" style="left:78%;top:12px"><div class="ptr"></div><div class="flag">Mara</div></div>
+          </div>
+          <div class="blk" style="position:relative">
+            <div class="tl"></div><div class="tl"></div>
+            <div class="caretline" style="background:var(--u3);left:42%;top:30px;height:13px"></div>
+            <div class="cursor c2" style="left:42%;top:28px"><div class="ptr"></div><div class="flag" data-t="flag">Jon · commenting</div></div>
+            <div class="tl"></div>
+          </div>
+          <div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div></div>
+        </div></div>
+        <div class="statusbar"><span>4,920 words</span><span class="sp"></span><span class="chip chip--good"><span class="dt"></span>Synced · 2s ago</span></div>
+      </div>
+      <div class="inspector">
+        <div class="pane-hd">Who's here<span class="sp"></span><span class="meta">4</span></div>
+        <div class="pane-bd">
+          <div class="row" style="cursor:default"><span class="avatar sm u1">AO</span><span class="nm"><b>You</b><div class="meta" style="margin-top:1px">Ch.3 — Salt</div></span></div>
+          <div class="row" style="cursor:default"><span class="avatar sm u2">MB</span><span class="nm">Mara<div class="meta" style="margin-top:1px">Ch.3 — editing</div></span><button class="btn sm">Follow</button></div>
+          <div class="row" style="cursor:default"><span class="avatar sm u3">JL</span><span class="nm">Jon<div class="meta" style="margin-top:1px">Ch.2 — commenting</div></span><button class="btn sm">Follow</button></div>
+          <div class="row" style="cursor:default"><span class="avatar sm u4">SK</span><span class="nm">Sam<div class="meta" style="margin-top:1px">Research — reading</div></span><button class="btn sm">Follow</button></div>
+          <div class="hr"></div>
+          <div class="sec-lbl">Recently here</div>
+          <div class="row" style="cursor:default"><span class="avatar sm u0">RT</span><span class="nm" style="color:var(--ink-3)">Ruth<div class="meta" style="margin-top:1px">left 20 minutes ago</div></span></div>
+          <div class="hr"></div>
+          <div class="opt-row"><div class="lft"><div class="t" style="font-size:12px">Show live cursors</div><div class="d">Turn off to write undisturbed</div></div><div class="tg on" style="pointer-events:none"><span class="sw"></span></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="pin" data-for="[data-t=stack]" data-side="below">1</div>
+    <div class="pin" data-for="[data-t=binderav]" data-side="right">2</div>
+    <div class="pin" data-for="[data-t=flag]" data-side="right">3</div>
+    <div class="pin" data-for=".inspector .opt-row" data-side="tl">4</div>
+  </div>
+  <div class="note"><span class="tagl">INTENT</span><div><b>1</b> The avatar stack is the <i>only</i> permanent piece of collaboration chrome, and it appears solely on shared projects. <b>2</b> Presence is projected into the <b>binder</b>, not just the page: a small avatar on Ch.2 answers "where is everyone" without leaving the chapter you're in — the question that actually matters in a book-length project, where collaborators are usually in a different document, not a different paragraph. <b>3</b> Cursor flags carry an <i>activity verb</i> ("Jon · commenting"), so a stationary cursor doesn't read as an idle stranger.</div></div>
+  <div class="note"><span class="tagl">DETAIL</span><div><b>4</b> A per-user <b>"show live cursors"</b> switch sits in the same pane. Presence is delightful for ten minutes and hostile on a deadline; a writing tool has to let the writer turn other people off without leaving the session or looking antisocial. Selections use each collaborator's colour at low opacity so the text underneath stays readable — never a solid block.</div></div>
+</div>
+
+</section>
+
+<section class="page" id="pg-comments" data-tab="Comments" data-desc="one model, two densities — popover in place, inspector + inbox for a full pass">
+
+<div class="frame" data-kind="STATE " data-name="In place (default)">
+  <div class="screen">
+    <div class="tbar"><i></i><i></i><i></i><span class="u">papr — Ch.3 · comment in place</span></div>
+    <div class="app">
+      <div class="rail"><img src="assets/papr-icon.png" alt="papr" style="width:26px;height:26px;margin-bottom:4px"><div class="ico lg on">▤</div><div class="ico lg">▦</div><div class="ico lg">⌕</div>
+        <div class="ico lg" data-t="inbox" style="position:relative">💬<span style="position:absolute;top:-1px;right:-1px;background:var(--accent);color:#fff;font-size:9px;font-weight:700;border-radius:999px;min-width:15px;height:15px;display:grid;place-items:center;border:2px solid var(--rail)">5</span></div>
+        <div style="flex:1"></div><div class="ico lg">⚙</div></div>
+      <div class="side"><div class="pane-hd">Binder</div><div class="pane-bd" style="gap:2px">
+        <div class="row"><span class="meta">▾</span><span class="nm" style="font-weight:600">Manuscript</span></div>
+        <div class="row i1"><span class="nm">Ch.1 — Arrival</span></div>
+        <div class="row i1"><span class="nm">Ch.2 — The Market</span></div>
+        <div class="row i1 sel"><span class="nm">Ch.3 — Salt</span></div>
+        <div class="row i1"><span class="nm">Ch.4 — Storm</span></div>
+      </div></div>
+      <div class="main">
+        <div class="toolbar"><b style="font-size:13.5px">Ch.3 — Salt</b><span class="sp"></span><div class="stack"><span class="avatar u1">AO</span><span class="avatar u2">MB</span><span class="avatar u3">JL</span></div><span class="btn">Share</span></div>
+        <div class="canvas"><div class="doc">
+          <div class="h-ph"></div>
+          <div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div><div class="tl"></div></div>
+          <div class="blk" style="position:relative"><div class="tl"></div>
+            <div style="display:flex"><div class="tl anchor act" data-anchor="p1" style="width:62%;height:11px"></div><div class="tl" style="width:38%;margin-left:4px"></div></div>
+            <div class="tl"></div><div class="tl"></div>
+            <div class="popover" data-t="pop" style="top:34px;left:12px">
+              <div class="quoted">“…the salt flats at first light…”</div>
+              <div class="cmt"><span class="avatar sm u3">JL</span><div class="bo"><div class="who" style="font-size:12px">Jon<span class="when">2h</span></div><p style="font-size:12px">This image lands, but it arrives twice — “first light” is on the next page too.</p></div></div>
+              <div class="composer" style="padding-top:8px"><span class="avatar sm u1">AO</span><input class="input" value="Cutting the second one, @" style="height:26px"><button class="btn sm" data-resolve>Resolve</button></div>
+              <div class="mention-pop" data-t="mpop" style="left:44px;bottom:-100px">
+                <div class="row"><span class="avatar sm u2">MB</span><span class="nm">Mara Brandt</span></div>
+                <div class="row"><span class="avatar sm u3">JL</span><span class="nm">Jon Lever</span></div>
+                <div class="row"><span class="avatar sm u4">SK</span><span class="nm">Sam Kell</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="blk" style="margin-top:146px"><div class="tl"></div><div class="tl"></div>
+            <div style="display:flex"><div class="tl" style="width:22%"></div><div class="tl anchor" data-anchor="p2" style="width:44%;height:11px;margin:0 4px"></div><div class="tl" style="width:30%"></div></div>
+            <div class="tl"></div></div>
+          <div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div></div>
+        </div></div>
+        <div class="statusbar"><span>4,920 words</span><span class="sp"></span><span class="chip chip--good"><span class="dt"></span>Synced</span></div>
+      </div>
+      <div class="inspector">
+        <div class="pane-hd" style="padding:8px 10px;text-transform:none;letter-spacing:0">
+          <div class="seg" data-t="segtabs"><button class="seg-btn on">Info</button><button class="seg-btn">Comments <span style="opacity:.6">2</span></button></div>
+          <span class="sp"></span><span class="ico" style="width:24px;height:24px">⋯</span></div>
+        <div class="pane-bd">
+          <div class="sec-lbl">Synopsis</div>
+          <div class="card" style="gap:6px"><div class="tl"></div><div class="tl"></div><div class="tl" style="width:55%"></div></div>
+          <div class="sec-lbl">Label</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip"><span class="dt" style="background:#c9a227"></span>plot</span><span class="chip"><span class="dt" style="background:var(--u2)"></span>POV: Mara</span></div>
+          <div class="sec-lbl">Status</div><div><span class="chip chip--warn"><span class="dt"></span>Needs edit</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="pin" data-for="[data-t=pop]">1</div>
+    <div class="pin" data-for="[data-t=mpop]" data-side="right">2</div>
+    <div class="pin" data-for="[data-t=segtabs]">3</div>
+    <div class="pin" data-for="[data-t=inbox]" data-side="below">4</div>
+  </div>
+  <div class="note rec"><span class="tagl">RESOLVED</span><div><b>Chosen direction: anchored popover for reading and replying, inspector tab for sustained work, inbox for triage.</b> The rejected margin-notes option would have cost papr's centred page a permanent ~230px — too high a tithe for a state most documents are never in.</div></div>
+  <div class="note"><span class="tagl">INTENT</span><div><b>1</b> At rest there is <b>no comment chrome at all</b> — highlighted ranges are the only trace, and clicking one opens the thread exactly where the sentence is. Maximum proximity, zero standing cost, page axis intact. <b>2</b> @mention autocomplete is scoped to people with access to <i>this</i> project, so a mention can never imply access someone doesn't have. <b>3</b> The inspector stays on <b>Info</b> by default; comments are a tab you choose, not a pane that steals metadata's space. <b>4</b> The rail badge is the one persistent signal that unread threads exist anywhere in the book.</div></div>
+</div>
+
+<div class="frame" data-kind="STATE " data-name="Full editorial pass">
+  <div class="screen">
+    <div class="tbar"><i></i><i></i><i></i><span class="u">papr — Ch.3 · editorial pass</span></div>
+    <div class="app">
+      <div class="rail"><img src="assets/papr-icon.png" alt="papr" style="width:26px;height:26px;margin-bottom:4px"><div class="ico lg">▤</div><div class="ico lg">▦</div><div class="ico lg">⌕</div>
+        <div class="ico lg on" style="position:relative">💬<span style="position:absolute;top:-1px;right:-1px;background:var(--accent);color:#fff;font-size:9px;font-weight:700;border-radius:999px;min-width:15px;height:15px;display:grid;place-items:center;border:2px solid var(--accent-weak)">5</span></div>
+        <div style="flex:1"></div><div class="ico lg">⚙</div></div>
+      <div class="side">
+        <div class="pane-hd">Comments<span class="sp"></span><div class="seg"><button class="seg-btn on" style="padding:3px 8px;font-size:11.5px">Open</button><button class="seg-btn" style="padding:3px 8px;font-size:11.5px">All</button></div></div>
+        <div class="pane-bd" style="gap:7px">
+          <div class="sec-lbl" data-t="mentions">Mentions you · 1</div>
+          <div class="card" style="padding:9px;gap:5px;border-color:var(--accent-line);background:var(--accent-weak)">
+            <div style="display:flex;align-items:center;gap:6px"><span class="avatar sm u2">MB</span><span style="font-size:12px;font-weight:600">Mara</span><span class="meta" style="margin-left:auto">Ch.3</span></div>
+            <div style="font-size:11.5px;color:var(--ink-2);line-height:1.45"><span class="men">@Ada</span> the POV note says careful.</div></div>
+          <div class="sec-lbl">All open · 5</div>
+          <div class="card" style="padding:9px;gap:5px"><div style="display:flex;align-items:center;gap:6px"><span class="avatar sm u3">JL</span><span style="font-size:12px;font-weight:600">Jon</span><span class="meta" style="margin-left:auto">Ch.3</span></div>
+            <div style="font-size:11.5px;color:var(--ink-2);line-height:1.45">“first light” arrives twice…</div></div>
+          <div class="card" style="padding:9px;gap:5px"><div style="display:flex;align-items:center;gap:6px"><span class="avatar sm u3">JL</span><span style="font-size:12px;font-weight:600">Jon</span><span class="meta" style="margin-left:auto">Ch.2</span></div>
+            <div style="font-size:11.5px;color:var(--ink-2);line-height:1.45">Cut this paragraph entirely?</div></div>
+          <div class="card" style="padding:9px;gap:5px"><div style="display:flex;align-items:center;gap:6px"><span class="avatar sm u4">SK</span><span style="font-size:12px;font-weight:600">Sam</span><span class="meta" style="margin-left:auto">Ch.1</span></div>
+            <div style="font-size:11.5px;color:var(--ink-2);line-height:1.45">Source for the tonnage figure?</div></div>
+          <div class="card" style="padding:9px;gap:5px"><div style="display:flex;align-items:center;gap:6px"><span class="avatar sm u2">MB</span><span style="font-size:12px;font-weight:600">Mara</span><span class="meta" style="margin-left:auto">Ch.4</span></div>
+            <div style="font-size:11.5px;color:var(--ink-2);line-height:1.45">Storm arrives too early?</div></div>
+        </div>
+      </div>
+      <div class="main">
+        <div class="toolbar"><b style="font-size:13.5px">Ch.3 — Salt</b><span class="sp"></span><div class="stack"><span class="avatar u1">AO</span><span class="avatar u2">MB</span><span class="avatar u3">JL</span></div><span class="btn">Share</span></div>
+        <div class="canvas"><div class="doc">
+          <div class="h-ph"></div>
+          <div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div><div class="tl"></div></div>
+          <div class="blk"><div class="tl"></div>
+            <div style="display:flex"><div class="tl anchor act" data-anchor="t1" style="width:62%;height:11px"></div><div class="tl" style="width:38%;margin-left:4px"></div></div>
+            <div class="tl"></div><div class="tl"></div></div>
+          <div class="blk"><div class="tl"></div><div class="tl"></div>
+            <div style="display:flex"><div class="tl" style="width:22%"></div><div class="tl anchor" data-anchor="t2" style="width:44%;height:11px;margin:0 4px"></div><div class="tl" style="width:30%"></div></div>
+            <div class="tl"></div></div>
+          <div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div></div>
+        </div></div>
+        <div class="statusbar"><span>4,920 words</span><span class="sp"></span><span class="chip chip--good"><span class="dt"></span>Synced</span></div>
+      </div>
+      <div class="inspector">
+        <div class="pane-hd" style="padding:8px 10px;text-transform:none;letter-spacing:0">
+          <div class="seg"><button class="seg-btn">Info</button><button class="seg-btn on" data-t="ctab">Comments <span style="opacity:.6">2</span></button></div>
+          <span class="sp"></span><span class="ico" style="width:24px;height:24px">⋯</span></div>
+        <div class="pane-bd" style="gap:10px">
+          <div class="thread act" data-thread="t1">
+            <div class="quoted">“…the salt flats at first light…”</div>
+            <div class="cmt"><span class="avatar sm u3">JL</span><div class="bo"><div class="who">Jon Lever<span class="when">2h</span></div><p>This image lands, but it arrives twice — you use “first light” again on the next page.</p></div></div>
+            <div class="cmt"><span class="avatar sm u1">AO</span><div class="bo"><div class="who">You<span class="when">1h</span></div><p><span class="men">@Jon</span> good catch, cutting the second one.</p></div></div>
+            <div class="composer"><span class="avatar sm u1">AO</span><input class="input" placeholder="Reply…"><button class="btn sm" data-resolve>Resolve</button></div>
+          </div>
+          <div class="thread" data-thread="t2">
+            <div class="quoted">“…he counted the sacks twice…”</div>
+            <div class="cmt"><span class="avatar sm u2">MB</span><div class="bo"><div class="who">Mara<span class="when">yesterday</span></div><p>Is he suspicious here, or just careful? <span class="men">@Ada</span> the POV note says careful.</p></div></div>
+            <div class="composer"><span class="avatar sm u1">AO</span><input class="input" placeholder="Reply…"><button class="btn sm" data-resolve>Resolve</button></div>
+          </div>
+          <div class="hr"></div>
+          <div class="row" style="justify-content:space-between;cursor:default"><span class="nm meta">4 resolved threads</span><button class="btn sm ghost">Show</button></div>
+        </div>
+      </div>
+    </div>
+    <div class="pin" data-for="[data-t=mentions]" data-side="right">1</div>
+    <div class="pin" data-for="[data-t=ctab]">2</div>
+  </div>
+  <div class="note"><span class="tagl">INTENT</span><div>The same threads, at the density an <b>editorial pass</b> needs. <b>1</b> The left pane becomes a <b>cross-book inbox</b> — grouped <i>mentions you</i> first, then all open threads with their chapter — which is the view an author wants after a weekend of editor notes, and the one neither a margin nor an inspector alone can give: it spans the whole manuscript, not the open document. <b>2</b> The inspector switches to Comments for full threads with reply and resolve. Clicking an anchor in the page selects its thread, and vice versa — one selection model, two panes.</div></div>
+  <div class="note"><span class="tagl">DETAIL</span><div>Resolved threads collapse to a single count with a <b>Show</b> toggle rather than vanishing — resolution is reversible, and a resolved thread is often the record of <i>why</i> a sentence reads the way it does. Thread counts also ride the binder rows in the Binder view, so comment load is visible while navigating chapters. <b>Try it:</b> click a highlighted range or a thread — selection is live.</div></div>
+</div>
+
+</section>
+
+<section class="page" id="pg-sync" data-tab="Sync state" data-desc="quiet chip at rest · escalation when abnormal · shape change when action is needed">
+
+<div class="frame" data-kind="STATE " data-name="Five states, live">
+  <div style="max-width:1300px;min-width:1180px;margin:0 auto 14px">
+    <div class="sec-lbl" style="margin-bottom:8px">Click a state — it loads into the screen below, with whatever escalation it earns</div>
+    <div class="specs">
+      <div class="spec on" data-syncset='<span class="chip chip--local"><span class="dt"></span>Saved locally</span>' data-banner="" data-bannerclass="" data-escalate="">
+        <span class="chip chip--local"><span class="dt"></span>Saved locally</span>
+        <span class="cap"><b>Local-only.</b> Not shared, nothing to sync. Neutral grey — a success state, never amber.</span></div>
+      <div class="spec" data-syncset='<span class="chip chip--good"><span class="dt"></span>Synced · 2s ago</span>' data-banner="" data-bannerclass="" data-escalate="">
+        <span class="chip chip--good"><span class="dt"></span>Synced · 2s ago</span>
+        <span class="cap"><b>Synced.</b> On disk <i>and</i> on every device. Timestamped, because “synced” alone ages badly.</span></div>
+      <div class="spec" data-syncset='<span class="chip chip--info chip--spin"><span class="dt"></span>Syncing 3 changes…</span>' data-banner="" data-bannerclass="" data-escalate="">
+        <span class="chip chip--info chip--spin"><span class="dt"></span>Syncing 3 changes…</span>
+        <span class="cap"><b>Syncing.</b> Counted, not vague. Already safe on disk while this runs — no banner needed.</span></div>
+      <div class="spec" data-syncset='<span class="chip chip--warn btnlike"><span class="dt"></span>Offline · 3 saved here</span>' data-banner='<span>⦿</span><span><b>Offline — keep writing.</b> 3 changes are saved on this device and will send when you reconnect.</span><span class="sp"></span><span class="meta" style="color:inherit;opacity:.8">retrying in 12s</span><button class="btn sm">Details</button>' data-bannerclass="banner banner--warn" data-escalate="">
+        <span class="chip chip--warn"><span class="dt"></span>Offline · 3 saved here</span>
+        <span class="cap"><b>Offline, pending.</b> Says where the work <i>is</i>, not what failed. <b>Escalates to a strip.</b></span></div>
+      <div class="spec" data-syncset='<span class="chip chip--danger btnlike"><span class="dt"></span>Needs your decision</span>' data-banner='<span>⚠</span><span><b>Ch.3 changed in two places.</b> Nothing has been overwritten — both versions are saved.</span><span class="sp"></span><button class="btn sm">Compare &amp; resolve</button>' data-bannerclass="banner banner--danger" data-escalate='<button class="btn danger" style="height:26px">⚠ Resolve conflict</button>'>
+        <button class="btn danger" style="height:26px">⚠ Resolve conflict</button>
+        <span class="cap"><b>Conflict.</b> The only red state, and it asks rather than accuses. <b>Becomes a labelled button</b> — escalation by shape, not colour.</span></div>
+    </div>
+  </div>
+  <div class="screen">
+    <div class="tbar"><i></i><i></i><i></i><span class="u">papr — The Salt Road</span></div>
+    <div class="app">
+      <div class="rail"><img src="assets/papr-icon.png" alt="papr" style="width:26px;height:26px;margin-bottom:4px"><div class="ico lg on">▤</div><div class="ico lg">▦</div><div class="ico lg">⌕</div><div style="flex:1"></div><div class="ico lg">⚙</div></div>
+      <div class="side"><div class="pane-hd">Binder</div><div class="pane-bd" style="gap:2px">
+        <div class="row"><span class="meta">▾</span><span class="nm" style="font-weight:600">Manuscript</span></div>
+        <div class="row i1"><span class="nm">Ch.1 — Arrival</span></div>
+        <div class="row i1"><span class="nm">Ch.2 — The Market</span></div>
+        <div class="row i1 sel"><span class="nm">Ch.3 — Salt</span></div>
+        <div class="row i1"><span class="nm">Ch.4 — Storm</span></div>
+      </div></div>
+      <div class="main">
+        <div class="toolbar"><b style="font-size:13.5px">Ch.3 — Salt</b><span class="sp"></span>
+          <span data-syncesc></span>
+          <div class="stack" data-t="stack"><span class="avatar u1">AO</span><span class="avatar u2">MB</span></div><span class="btn">Share</span></div>
+        <div class="banner hidden" data-syncbanner data-t="bn"></div>
+        <div class="canvas"><div class="doc"><div class="h-ph"></div>
+          <div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div><div class="tl"></div></div>
+          <div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div><div class="tl"></div></div>
+          <div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div></div></div></div>
+        <div class="statusbar"><span>4,920 words</span><span>Ch.3 of 12</span><span class="sp"></span>
+          <span data-synclive data-t="live"><span class="chip chip--local"><span class="dt"></span>Saved locally</span></span></div>
+      </div>
+    </div>
+    <div class="pin" data-for="[data-t=live]">1</div>
+    <div class="pin" data-for="[data-t=bn]" data-side="below">2</div>
+  </div>
+  <div class="note rec"><span class="tagl">RESOLVED</span><div><b>Chosen: the status-bar chip as the resting indicator, escalation for anything abnormal, and a shape change when action is required.</b> The rejected always-on toolbar pill would have put a network widget in the busiest bar in the app — the wrong first impression for a local-first product. Its one good idea is kept: <b>conflict stops being a status and becomes a button with a verb.</b></div></div>
+  <div class="note"><span class="tagl">INTENT</span><div><b>1</b> At rest the chip lives where papr already tells the truth about the file — beside the word count — legible and continuously reassuring, which the product's promise demands and pure ambient silence cannot give. <b>2</b> Offline and conflict add a strip under the toolbar, and in both cases the <b>reassurance is ordered before the action</b>: “3 changes are saved on this device”, “nothing has been overwritten” — the user's first thought is <i>did I lose work</i>, not <i>what do I click</i>. Healthy states never show a banner; four of the five are silent.</div></div>
+  <div class="note warnn"><span class="tagl">COPY RULES</span><div>These five strings are load-bearing — a sync indicator that is even slightly dishonest is worse than none. <b>“Saved locally” is never styled as a warning.</b> Counts are always literal (“3 changes”, never “some”). Offline copy names <i>where the work is</i>, never what failed. Conflict copy asks for a decision, never reports an error. And <b>no state ever uses the bare word “Saved”</b> — it would mean two different things depending on whether the project is shared.</div></div>
+</div>
+
+<div class="frame" data-kind="STATE " data-name="Detail popover">
+  <div class="screen">
+    <div class="tbar"><i></i><i></i><i></i><span class="u">papr — The Salt Road · offline</span></div>
+    <div class="app">
+      <div class="rail"><img src="assets/papr-icon.png" alt="papr" style="width:26px;height:26px;margin-bottom:4px"><div class="ico lg on">▤</div><div class="ico lg">▦</div><div class="ico lg">⌕</div><div style="flex:1"></div><div class="ico lg">⚙</div></div>
+      <div class="side"><div class="pane-hd">Binder</div><div class="pane-bd" style="gap:2px">
+        <div class="row"><span class="meta">▾</span><span class="nm" style="font-weight:600">Manuscript</span></div>
+        <div class="row i1"><span class="nm">Ch.1 — Arrival</span></div>
+        <div class="row i1 sel"><span class="nm">Ch.3 — Salt</span></div>
+      </div></div>
+      <div class="main" style="position:relative">
+        <div class="toolbar"><b style="font-size:13.5px">Ch.3 — Salt</b><span class="sp"></span><div class="stack"><span class="avatar u1">AO</span><span class="avatar u2 off">MB</span></div><span class="btn">Share</span></div>
+        <div class="banner banner--warn"><span>⦿</span><span><b>Offline — keep writing.</b> 3 changes are saved on this device and will send when you reconnect.</span><span class="sp"></span><span class="meta" style="color:inherit;opacity:.8">retrying in 12s</span><button class="btn sm">Details</button></div>
+        <div class="canvas"><div class="doc"><div class="h-ph"></div>
+          <div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div><div class="tl"></div></div>
+          <div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div></div></div></div>
+        <div class="statusbar"><span>4,920 words</span><span class="sp"></span><span class="chip chip--warn"><span class="dt"></span>Offline · 3 saved here</span></div>
+        <div class="sync-pop" data-t="pop" style="position:absolute;right:12px;bottom:38px;z-index:15">
+          <div style="display:flex;align-items:center;gap:8px"><span class="chip chip--warn"><span class="dt"></span>Offline</span><span style="flex:1"></span><span class="ico" style="width:22px;height:22px">✕</span></div>
+          <div class="kv"><span>On this device</span><span style="color:var(--good)">All 4,920 words ✓</span></div>
+          <div class="kv"><span>Waiting to send</span><span>3 changes</span></div>
+          <div class="kv"><span>Last synced</span><span>14:02 · 26 min ago</span></div>
+          <div class="hr"></div>
+          <div class="kv"><span>Mara</span><span>last seen 14:02</span></div>
+          <div style="font-size:11.5px;color:var(--ink-2);line-height:1.5">Your edits are saved on this disk and will send when the connection returns. Nothing is lost if you quit now.</div>
+          <button class="btn sm wide">Try reconnecting</button>
+        </div>
+      </div>
+    </div>
+    <div class="pin" data-for="[data-t=pop]">1</div>
+  </div>
+  <div class="note"><span class="tagl">INTENT</span><div>Clicking the chip opens the full account: what is on this disk, what is queued, when it last synced, who else was here. <b>1</b> It leads with <b>“On this device: all 4,920 words ✓”</b> because in an offline moment that is the only sentence the user actually needs, and ends with <b>“nothing is lost if you quit now”</b> — the specific fear this panel exists to answer. <b>Try reconnecting</b> is offered but not required; the app is not waiting on it.</div></div>
+</div>
+
+</section>
+
+<section class="page" id="pg-offline" data-tab="Offline mid-session" data-desc="losing the connection while collaborating — and coming back">
+
+<div class="frame" data-kind="STATE " data-name="Connection drops">
+  <div class="screen">
+    <div class="tbar"><i></i><i></i><i></i><span class="u">papr — The Salt Road</span></div>
+    <div class="app">
+      <div class="rail"><img src="assets/papr-icon.png" alt="papr" style="width:26px;height:26px;margin-bottom:4px"><div class="ico lg on">▤</div><div class="ico lg">▦</div><div style="flex:1"></div><div class="ico lg">⚙</div></div>
+      <div class="side">
+        <div class="pane-hd">Binder</div>
+        <div class="pane-bd" style="gap:2px">
+          <div class="row"><span class="meta">▾</span><span class="nm" style="font-weight:600">Manuscript</span></div>
+          <div class="row i1"><span class="nm">Ch.1 — Arrival</span></div>
+          <div class="row i1"><span class="nm">Ch.2 — The Market</span><span class="avatar sm u3 off">JL</span></div>
+          <div class="row i1 sel"><span class="nm">Ch.3 — Salt</span><span class="avatar sm u2 off">MB</span></div>
+          <div class="row i1"><span class="nm">Ch.4 — Storm</span></div>
+        </div>
+      </div>
+      <div class="main">
+        <div class="toolbar"><b style="font-size:13.5px">Ch.3 — Salt</b><span class="sp"></span>
+          <div class="stack" data-t="stack"><span class="avatar u1">AO</span><span class="avatar u2 off">MB</span><span class="avatar u3 off">JL</span></div><span class="btn">Share</span></div>
+        <div class="banner banner--warn" data-t="bn"><span>⦿</span><span><b>Offline — keep writing.</b> 3 changes are saved on this device and will send when you reconnect.</span><span class="sp"></span><span class="meta" style="color:inherit;opacity:.8">retrying in 12s</span><button class="btn sm">Details</button></div>
+        <div class="canvas"><div class="doc">
+          <div class="h-ph"></div>
+          <div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div><div class="tl"></div></div>
+          <div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div><div class="tl"></div></div>
+          <div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div></div>
+        </div></div>
+        <div class="statusbar"><span>4,920 words</span><span class="sp"></span><span class="chip chip--warn"><span class="dt"></span>Offline · 3 saved here</span></div>
+      </div>
+      <div class="inspector">
+        <div class="pane-hd">Who's here<span class="sp"></span><span class="meta">offline</span></div>
+        <div class="pane-bd">
+          <div class="row" style="cursor:default"><span class="avatar sm u1">AO</span><span class="nm"><b>You</b><div class="meta" style="margin-top:1px">editing offline</div></span></div>
+          <div class="row" style="cursor:default"><span class="avatar sm u2 off">MB</span><span class="nm" style="color:var(--ink-3)">Mara<div class="meta" style="margin-top:1px">last seen 14:02</div></span></div>
+          <div class="row" style="cursor:default"><span class="avatar sm u3 off">JL</span><span class="nm" style="color:var(--ink-3)">Jon<div class="meta" style="margin-top:1px">last seen 14:01</div></span></div>
+          <div class="hr"></div>
+          <div class="card" style="background:var(--panel-2);gap:6px" data-t="cursorcard">
+            <div style="font-size:12px;font-weight:600">Cursors are hidden while offline</div>
+            <div style="font-size:11.5px;color:var(--ink-2);line-height:1.5">We can't know where anyone is right now, so we don't guess.</div>
+          </div>
+          <div class="hr"></div>
+          <div class="sec-lbl">Queued</div>
+          <div class="row" style="cursor:default"><span class="nm" style="font-size:12.5px">3 text edits</span><span class="meta">Ch.3</span></div>
+          <div class="row" style="cursor:default"><span class="nm" style="font-size:12.5px">1 comment reply</span><span class="meta">will post</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="pin" data-for="[data-t=bn]" data-side="below">1</div>
+    <div class="pin" data-for="[data-t=stack]">2</div>
+    <div class="pin" data-for="[data-t=cursorcard]" data-side="tl">3</div>
+  </div>
+  <div class="note"><span class="tagl">INTENT</span><div><b>Nothing is disabled.</b> <b>1</b> The banner's first two words are the instruction — <i>keep writing</i> — and the sentence after it says where the work is, not what broke. <b>2</b> Collaborator avatars desaturate and gain a <i>last seen</i> time; <b>3</b> live cursors are <b>removed, not frozen</b>. A stale cursor is a lie about where a person is, and in a collaborative editor that lie causes real collisions. The queue is itemised so "3 changes" is inspectable rather than a number the user has to take on faith.</div></div>
+</div>
+
+<div class="frame" data-kind="STATE " data-name="Back online">
+  <div class="screen">
+    <div class="tbar"><i></i><i></i><i></i><span class="u">papr — The Salt Road</span></div>
+    <div class="app">
+      <div class="rail"><img src="assets/papr-icon.png" alt="papr" style="width:26px;height:26px;margin-bottom:4px"><div class="ico lg on">▤</div><div class="ico lg">▦</div><div style="flex:1"></div><div class="ico lg">⚙</div></div>
+      <div class="side"><div class="pane-hd">Binder</div><div class="pane-bd" style="gap:2px">
+        <div class="row"><span class="meta">▾</span><span class="nm" style="font-weight:600">Manuscript</span></div>
+        <div class="row i1"><span class="nm">Ch.1 — Arrival</span></div>
+        <div class="row i1"><span class="nm">Ch.2 — The Market</span><span class="avatar sm u3">JL</span></div>
+        <div class="row i1 sel"><span class="nm">Ch.3 — Salt</span><span class="avatar sm u2">MB</span></div>
+      </div></div>
+      <div class="main">
+        <div class="toolbar"><b style="font-size:13.5px">Ch.3 — Salt</b><span class="sp"></span><div class="stack"><span class="avatar u1">AO</span><span class="avatar u2">MB</span><span class="avatar u3">JL</span></div><span class="btn">Share</span></div>
+        <div class="banner banner--good" data-t="bn2"><span>✓</span><span><b>Back in sync.</b> Your 3 changes were sent, and 2 changes from Mara arrived while you were away.</span><span class="sp"></span><button class="btn sm">See what changed</button><span class="ico" style="width:22px;height:22px">✕</span></div>
+        <div class="canvas"><div class="doc">
+          <div class="h-ph"></div>
+          <div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div><div class="tl"></div></div>
+          <div class="blk" style="position:relative">
+            <div class="tl"></div>
+            <div style="display:flex"><div class="tl" style="width:30%"></div><div class="tl" style="width:66%;margin-left:4px;background:#cfe3d4"></div></div>
+            <div class="tl"></div><div class="tl"></div>
+            <div style="position:absolute;left:-30px;top:14px" class="avatar sm u2" data-t="inav">MB</div>
+          </div>
+          <div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div></div>
+        </div></div>
+        <div class="statusbar"><span>4,987 words</span><span class="sp"></span><span class="chip chip--good"><span class="dt"></span>Synced · just now</span></div>
+      </div>
+      <div class="inspector">
+        <div class="pane-hd">While you were offline</div>
+        <div class="pane-bd">
+          <div class="card" style="gap:7px">
+            <div style="display:flex;align-items:center;gap:7px"><span class="avatar sm u2">MB</span><span style="font-size:12.5px;font-weight:600">Mara</span><span class="meta" style="margin-left:auto">14:11</span></div>
+            <div style="font-size:12px;color:var(--ink-2);line-height:1.5">Rewrote the second paragraph of the crossing scene · <b>+67 words</b></div>
+            <button class="btn sm wide">View as diff</button>
+          </div>
+          <div class="card" style="gap:7px">
+            <div style="display:flex;align-items:center;gap:7px"><span class="avatar sm u3">JL</span><span style="font-size:12.5px;font-weight:600">Jon</span><span class="meta" style="margin-left:auto">14:16</span></div>
+            <div style="font-size:12px;color:var(--ink-2);line-height:1.5">Left 1 comment on Ch.2</div>
+          </div>
+          <div class="hr"></div>
+          <div class="card" style="background:var(--panel-2);gap:6px" data-t="snapcard">
+            <div style="font-size:12px;font-weight:600">A snapshot was taken automatically</div>
+            <div style="font-size:11.5px;color:var(--ink-2);line-height:1.5">“Before merge — 14:18”. Your offline version is recoverable in full from Snapshots.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="pin" data-for="[data-t=bn2]" data-side="below">1</div>
+    <div class="pin" data-for="[data-t=inav]">2</div>
+    <div class="pin" data-for="[data-t=snapcard]" data-side="tl">3</div>
+  </div>
+  <div class="note"><span class="tagl">INTENT</span><div>Reconnection is a <b>reporting</b> moment, not a spinner. <b>1</b> The banner states both directions of traffic — what left, what arrived — because "synced" alone leaves the user wondering what changed under them. <b>2</b> Incoming edits are marked in the margin with their author's avatar and a soft tint that fades after a minute, so you can see what moved without opening a diff. <b>3</b> The merge writes a <b>snapshot</b> automatically, which reuses papr's existing version history rather than inventing a collaboration-specific undo — the safety net is a feature the user already understands.</div></div>
+</div>
+
+<div class="frame" data-kind="STATE " data-name="Conflict">
+  <div class="screen">
+    <div class="tbar"><i></i><i></i><i></i><span class="u">papr — The Salt Road</span></div>
+    <div class="app">
+      <div class="rail"><img src="assets/papr-icon.png" alt="papr" style="width:26px;height:26px;margin-bottom:4px"><div class="ico lg on">▤</div><div class="ico lg">▦</div><div style="flex:1"></div><div class="ico lg">⚙</div></div>
+      <div class="side"><div class="pane-hd">Binder</div><div class="pane-bd" style="gap:2px">
+        <div class="row"><span class="meta">▾</span><span class="nm" style="font-weight:600">Manuscript</span></div>
+        <div class="row i1"><span class="nm">Ch.1 — Arrival</span></div>
+        <div class="row i1 sel"><span class="nm">Ch.3 — Salt</span><span class="dot r"></span></div>
+      </div></div>
+      <div class="main">
+        <div class="toolbar"><b style="font-size:13.5px">Ch.3 — Salt</b><span class="sp"></span><button class="btn danger" style="height:26px" data-t="resolvebtn">⚠ Resolve conflict</button><div class="stack"><span class="avatar u1">AO</span><span class="avatar u2">MB</span></div></div>
+        <div class="canvas" style="padding:0"><div style="display:flex;width:100%;min-height:0">
+          <div class="pcol" style="padding:16px 18px;border-right:1px solid var(--line)">
+            <div class="hd"><span class="avatar sm u1">AO</span>Your version<span class="sp" style="flex:1"></span><span class="meta">edited offline · 14:06</span></div>
+            <div class="blk"><div class="tl"></div><div class="tl"></div></div>
+            <div class="blk" style="background:#f4ece9;padding:7px;border-radius:6px;border:1px solid #eecdc6"><div class="tl" style="background:#d9b3ab"></div><div class="tl" style="background:#d9b3ab"></div><div class="tl" style="background:#d9b3ab;width:58%"></div></div>
+            <div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div></div>
+            <button class="btn sm wide">Keep mine for this paragraph</button>
+          </div>
+          <div class="pcol" style="padding:16px 18px">
+            <div class="hd"><span class="avatar sm u2">MB</span>Mara's version<span class="sp" style="flex:1"></span><span class="meta">arrived · 14:11</span></div>
+            <div class="blk"><div class="tl"></div><div class="tl"></div></div>
+            <div class="blk" style="background:#eaf1ec;padding:7px;border-radius:6px;border:1px solid #c8dfcf"><div class="tl" style="background:#a9c7b3"></div><div class="tl" style="background:#a9c7b3"></div><div class="tl" style="background:#a9c7b3"></div><div class="tl" style="background:#a9c7b3;width:44%"></div></div>
+            <div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div></div>
+            <button class="btn sm wide">Keep Mara's for this paragraph</button>
+          </div>
+        </div></div>
+        <div class="statusbar"><span>1 of 1 conflicting paragraph</span><span class="sp"></span><span class="chip chip--danger"><span class="dt"></span>Needs your decision</span></div>
+      </div>
+      <div class="inspector">
+        <div class="pane-hd">Resolve</div>
+        <div class="pane-bd">
+          <div class="card" style="background:var(--good-weak);border-color:#c8dfcf;gap:7px" data-t="safecard">
+            <div style="font-size:12.5px;font-weight:600;color:var(--good)">Nothing has been overwritten</div>
+            <div style="font-size:11.5px;color:var(--ink-2);line-height:1.55">Both versions are already saved as snapshots. Whatever you choose here, the other one remains recoverable.</div>
+          </div>
+          <div class="sec-lbl">Choose once for the whole chapter</div>
+          <button class="btn primary wide" data-t="keepboth">Keep both — insert Mara's below mine</button>
+          <button class="btn wide">Keep mine, discard Mara's</button>
+          <button class="btn wide">Keep Mara's, discard mine</button>
+          <div class="hr"></div>
+          <div style="font-size:11.5px;color:var(--ink-3);line-height:1.55">“Keep both” is the default because a merge decision made in a hurry is the one writers most often regret. It never loses a sentence — it costs a tidy-up instead.</div>
+          <div class="hr"></div>
+          <div class="sec-lbl">Why this happened</div>
+          <div style="font-size:11.5px;color:var(--ink-2);line-height:1.55">You and Mara edited the same paragraph while you were offline. Everything else merged automatically — this is the only paragraph needing you.</div>
+        </div>
+      </div>
+    </div>
+    <div class="pin" data-for="[data-t=resolvebtn]">1</div>
+    <div class="pin" data-for="[data-t=safecard]" data-side="tl">2</div>
+    <div class="pin" data-for="[data-t=keepboth]" data-side="tl">3</div>
+  </div>
+  <div class="note"><span class="tagl">INTENT</span><div><b>1</b> Conflict is the one state that earns a shape change — a red labelled button, not a dot. <b>2</b> The panel opens with the only fact that matters: <b>nothing has been overwritten</b>, both sides are already snapshots. <b>3</b> The primary action is <b>Keep both</b>, not "keep mine": papr's promise is that it never silently discards words, so the safe, reversible, slightly untidy option is the default and the destructive ones are secondary. The scope is stated honestly too — one paragraph out of a chapter — so the user isn't led to believe the whole document is at risk.</div></div>
+  <div class="note rec"><span class="tagl">PRINCIPLE</span><div>Every conflict resolution, whichever button is pressed, <b>produces a snapshot first</b>. Collaboration is not allowed to introduce a way to lose work that solo papr doesn't have.</div></div>
+</div>
+
+</section>
+
+<section class="page" id="pg-export" data-tab="Export" data-desc="from a flat menu to a dialog that explains itself and adapts to the project">
+
+<div class="frame" data-kind="" data-name="Format picker + options">
+  <div class="screen">
+    <div class="tbar"><i></i><i></i><i></i><span class="u">papr — The Salt Road · Export</span></div>
+    <div class="app">
+      <div class="rail"><img src="assets/papr-icon.png" alt="papr" style="width:26px;height:26px;margin-bottom:4px"><div class="ico lg on">▤</div><div class="ico lg">▦</div><div style="flex:1"></div><div class="ico lg">⚙</div></div>
+      <div class="side"><div class="pane-hd">Binder</div><div class="pane-bd" style="gap:2px">
+        <div class="row"><span class="meta">▾</span><span class="nm" style="font-weight:600">Manuscript</span></div>
+        <div class="row i1"><span class="nm">Ch.1 — Arrival</span></div>
+        <div class="row i1 sel"><span class="nm">Ch.3 — Salt</span></div>
+      </div></div>
+      <div class="main">
+        <div class="toolbar"><b style="font-size:13.5px">Ch.3 — Salt</b><span class="sp"></span><span class="btn">＋ Insert</span></div>
+        <div class="canvas"><div class="doc narrow"><div class="h-ph"></div><div class="blk"><div class="tl"></div><div class="tl"></div><div class="tl"></div></div></div></div>
+        <div class="statusbar"><span>4,920 words</span><span class="sp"></span><span class="chip chip--local"><span class="dt"></span>Saved locally</span></div>
+      </div>
+    </div>
+    <div class="ovl">
+      <div class="modal wide">
+        <div class="modal-hd"><h3>Export “The Salt Road”</h3><span class="chip">Book project</span><span class="sp"></span>
+          <div class="seg"><button class="seg-btn on">Whole book</button><button class="seg-btn">Ch.3 only</button><button class="seg-btn">Selection</button></div>
+          <span class="ico">✕</span></div>
+        <div class="modal-bd flush">
+          <div class="fmt-list">
+            <div class="sec-lbl" style="padding:4px 9px" data-t="grp">Documents</div>
+            <div class="fmt" data-fmt="pdf" data-title="PDF"><span class="ext">PDF</span><span class="ft"><span class="fn">PDF</span><span class="fd">Fixed layout for printing, or sending something that must look identical everywhere.</span></span></div>
+            <div class="fmt" data-fmt="docx" data-title="Word"><span class="ext">DOCX</span><span class="ft"><span class="fn">Word</span><span class="fd">For an editor or agent who works in Word with tracked changes.</span></span></div>
+            <div class="fmt" data-fmt="odt" data-title="OpenDocument"><span class="ext">ODT</span><span class="ft"><span class="fn">OpenDocument</span><span class="fd">The open-standard equivalent — LibreOffice, Google Docs import.</span></span></div>
+            <div class="fmt" data-fmt="rtf" data-title="Rich Text"><span class="ext">RTF</span><span class="ft"><span class="fn">Rich Text</span><span class="fd">Old but universally accepted — some submission portals still require it.</span></span></div>
+            <div class="sec-lbl" style="padding:8px 9px 4px">Web &amp; text</div>
+            <div class="fmt" data-fmt="html" data-title="HTML"><span class="ext">HTML</span><span class="ft"><span class="fn">HTML</span><span class="fd">One self-contained file that opens in any browser.</span></span></div>
+            <div class="fmt" data-fmt="md" data-title="Markdown"><span class="ext">MD</span><span class="ft"><span class="fn">Markdown</span><span class="fd">Plain text with light markup — static sites, git, other writing tools.</span></span></div>
+            <div class="fmt" data-fmt="txt" data-title="Plain text"><span class="ext">TXT</span><span class="ft"><span class="fn">Plain text</span><span class="fd">Just the words. No formatting survives.</span></span></div>
+            <div class="sec-lbl" style="padding:8px 9px 4px">Ebook</div>
+            <div class="fmt on" data-fmt="epub" data-title="EPUB"><span class="ext">EPUB</span><span class="ft"><span class="fn">EPUB</span><span class="fd">For Kindle, Kobo, Apple Books, and beta readers on e-ink.</span></span></div>
+            <div class="sec-lbl" style="padding:8px 9px 4px">Data</div>
+            <div class="fmt" data-fmt="json" data-title="Project data"><span class="ext">JSON</span><span class="ft"><span class="fn">Project data</span><span class="fd">Everything as structured, re-importable data. Your escape hatch.</span></span></div>
+            <div class="fmt" data-fmt="zip" data-title="Full archive"><span class="ext">ZIP</span><span class="ft"><span class="fn">Full archive</span><span class="fd">The whole project folder — text, research, diagrams, snapshots.</span></span></div>
+          </div>
+          <div class="fmt-opt" id="fmt-opt">
+            <div class="label" style="font-size:12px;color:var(--ink-2)">EPUB options</div>
+            <div class="opt-row"><div class="lft"><div class="t">Cover image</div><div class="d">Shown in the reader's library. 1600×2400 recommended.</div></div><div class="cover-slot">drop<br>cover</div></div>
+            <div class="hr"></div>
+            <div class="grid2">
+              <div class="field"><span class="label">Title</span><input class="input" value="The Salt Road"></div>
+              <div class="field"><span class="label">Author</span><input class="input" value="A. Okonkwo"></div>
+            </div>
+            <div class="field"><span class="label">Chapters from binder</span>
+              <div class="maplist">
+                <div class="maprow"><span class="cbx on">✓</span><span class="sp">Ch.1 — Arrival</span><select class="select sm" style="width:96px"><option>Chapter</option><option>Part</option><option>Skip</option></select></div>
+                <div class="maprow"><span class="cbx on">✓</span><span class="sp">Ch.2 — The Market</span><select class="select sm" style="width:96px"><option>Chapter</option><option>Part</option><option>Skip</option></select></div>
+                <div class="maprow"><span class="cbx on">✓</span><span class="sp">Ch.3 — Salt</span><select class="select sm" style="width:96px"><option>Chapter</option><option>Part</option><option>Skip</option></select></div>
+                <div class="maprow"><span class="cbx">✓</span><span class="sp" style="color:var(--ink-3)">Research (folder)</span><select class="select sm" style="width:96px"><option>Skip</option></select></div>
+              </div>
+              <div style="font-size:11px;color:var(--ink-3);margin-top:5px">Binder order becomes reading order. Folders can nest as Parts.</div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-ft">
+          <span class="meta">Save to</span>
+          <span class="chip">~/Documents/papr/exports</span>
+          <span class="meta" id="fmt-name">The Salt Road.epub</span>
+          <span class="sp"></span>
+          <button class="btn">Cancel</button><button class="btn primary">Export</button>
+        </div>
+      </div>
+    </div>
+    <div class="pin" data-for="[data-t=grp]" data-side="right">1</div>
+    <div class="pin" data-for="#fmt-opt" data-side="tr">2</div>
+    <div class="pin" data-for=".modal-ft" data-side="tr">3</div>
+  </div>
+  <div class="note"><span class="tagl">INTENT</span><div><b>The flat menu becomes a two-column dialog: choose, then configure.</b> <b>1</b> Formats are grouped by <i>what you are trying to do</i> — Documents, Web &amp; text, Ebook, Data — and every row carries a one-line <b>"when to use this"</b>. This is the whole point: users don't pick badly between DOCX and RTF because they're lazy, they pick badly because nothing ever told them the difference. <b>2</b> Options appear only for the selected format, so PDF's page setup never clutters the Markdown path. <b>3</b> The footer names the exact destination folder and filename before you commit — local-first apps should never make the user hunt for where a file went.</div></div>
+  <div class="note"><span class="tagl">DETAIL</span><div>The scope control (<b>Whole book / this chapter / selection</b>) lives in the header, not buried in options, because it's the second decision every user makes and it changes what the options mean. EPUB's chapter mapping is drawn straight from the binder — the structural work the writer already did becomes the ebook's table of contents, with no second outline to maintain. <b>Try clicking through the formats</b> — the right pane is live.</div></div>
+</div>
+
+<div class="frame" data-kind="" data-name="Adapts to project type">
+  <div style="max-width:1300px;margin:0 auto;display:flex;gap:14px">
+    <div class="card" style="flex:1;gap:9px">
+      <div style="display:flex;align-items:center;gap:8px"><span class="chip chip--info">Book</span><span class="meta">binder · chapters</span></div>
+      <div class="hr"></div>
+      <div class="sec-lbl">Documents</div><div style="font-size:12px;color:var(--ink-2);line-height:1.9">PDF · DOCX · ODT · RTF</div>
+      <div class="sec-lbl">Web &amp; text</div><div style="font-size:12px;color:var(--ink-2);line-height:1.9">HTML · MD · TXT</div>
+      <div class="sec-lbl">Ebook</div><div style="font-size:12px;color:var(--ink-2);line-height:1.9"><b>EPUB</b></div>
+      <div class="sec-lbl">Data</div><div style="font-size:12px;color:var(--ink-2);line-height:1.9">JSON · ZIP</div>
+      <div class="hr"></div>
+      <div style="font-size:11.5px;color:var(--ink-3);line-height:1.5">Only here does <b>chapter mapping</b> exist — it needs a binder. Manuscript presets (double-spaced RTF) live here too.</div>
+    </div>
+    <div class="card" style="flex:1;gap:9px">
+      <div style="display:flex;align-items:center;gap:8px"><span class="chip">Note</span><span class="meta">one page</span></div>
+      <div class="hr"></div>
+      <div class="sec-lbl">Documents</div><div style="font-size:12px;color:var(--ink-2);line-height:1.9">PDF · DOCX · ODT · RTF</div>
+      <div class="sec-lbl">Web &amp; text</div><div style="font-size:12px;color:var(--ink-2);line-height:1.9">HTML · MD · TXT</div>
+      <div class="sec-lbl">Ebook</div><div style="font-size:12px;color:var(--ink-3);line-height:1.9">EPUB <span class="meta">— hidden</span></div>
+      <div class="sec-lbl">Data</div><div style="font-size:12px;color:var(--ink-2);line-height:1.9">JSON · ZIP</div>
+      <div class="hr"></div>
+      <div style="font-size:11.5px;color:var(--ink-3);line-height:1.5">EPUB is <b>removed, not greyed</b>. A single note has no chapters; offering an ebook of it is noise. Markdown moves to the top — it's what note users actually pick.</div>
+    </div>
+    <div class="card" style="flex:1;gap:9px">
+      <div style="display:flex;align-items:center;gap:8px"><span class="chip">Diagram</span><span class="meta">canvas</span></div>
+      <div class="hr"></div>
+      <div class="sec-lbl">Image</div><div style="font-size:12px;color:var(--ink-2);line-height:1.9"><b>PNG</b> · SVG · PDF</div>
+      <div class="sec-lbl">Editable</div><div style="font-size:12px;color:var(--ink-2);line-height:1.9">.excalidraw</div>
+      <div class="sec-lbl">Data</div><div style="font-size:12px;color:var(--ink-2);line-height:1.9">JSON · ZIP</div>
+      <div class="hr"></div>
+      <div style="font-size:11.5px;color:var(--ink-3);line-height:1.5">An entirely different axis: <b>scale, transparent background, crop to content, embed fonts</b>. Keeping the upstream <b>.excalidraw</b> format is a promise that the fork doesn't trap your drawings.</div>
+    </div>
+    <div class="card" style="flex:1;gap:9px">
+      <div style="display:flex;align-items:center;gap:8px"><span class="chip">Typst / LaTeX</span><span class="meta">compiled</span></div>
+      <div class="hr"></div>
+      <div class="sec-lbl">Compiled</div><div style="font-size:12px;color:var(--ink-2);line-height:1.9"><b>PDF</b> <span class="meta">via the engine</span></div>
+      <div class="sec-lbl">Source</div><div style="font-size:12px;color:var(--ink-2);line-height:1.9">ZIP <span class="meta">— .typ/.tex + assets</span></div>
+      <div class="sec-lbl">Converted</div><div style="font-size:12px;color:var(--ink-2);line-height:1.9">DOCX · HTML <span class="chip chip--warn" style="height:17px;font-size:9.5px;padding:0 6px">lossy</span></div>
+      <div class="hr"></div>
+      <div style="font-size:11.5px;color:var(--ink-3);line-height:1.5">PDF has <b>no page-setup options</b> — the document's own source owns that, and duplicating it in a dialog would let the two disagree. Conversions are labelled <b>lossy</b> up front.</div>
+    </div>
+  </div>
+  <div class="note"><span class="tagl">INTENT</span><div><b>The dialog is the same shell; only the format list and options change.</b> Two rules make it coherent: formats that cannot work are <b>removed rather than disabled</b> (a greyed EPUB on a note is a question the user has to answer for no reason), and the group order shifts so the likeliest choice for that project type sits first. The <b>lossy</b> tag on typeset→DOCX and the <b>page-setup omission</b> on typeset→PDF are both cases of the dialog refusing to imply a capability it can't honour.</div></div>
+  <div class="note rec"><span class="tagl">CONSTANT</span><div><b>JSON and ZIP appear for every project type, always in the last group.</b> They are the "you can leave" guarantee, and a local-first product should make that guarantee boringly, universally available — never a hidden advanced option.</div></div>
+</div>
+
+<div class="frame" data-kind="STATE " data-name="Progress &amp; done">
+  <div style="max-width:1300px;margin:0 auto;display:flex;gap:18px;align-items:flex-start">
+    <div class="modal" style="width:auto;flex:1">
+      <div class="modal-hd"><h3>Exporting “The Salt Road”</h3><span class="sp"></span><span class="chip chip--info">EPUB</span></div>
+      <div class="modal-bd" style="gap:14px">
+        <div style="display:flex;flex-direction:column;gap:7px">
+          <div style="display:flex;justify-content:space-between;font-size:12.5px"><span><b>Rendering chapters</b> — 4 of 12</span><span class="meta">~8s left</span></div>
+          <div class="bar"><i style="width:34%"></i></div>
+        </div>
+        <div class="steps">
+          <div class="s done"><span class="chip chip--good" style="height:18px;padding:0 7px"><span class="dt"></span></span>Collected 12 documents from the binder</div>
+          <div class="s done"><span class="chip chip--good" style="height:18px;padding:0 7px"><span class="dt"></span></span>Embedded cover and 3 images</div>
+          <div class="s"><span class="chip chip--info chip--spin" style="height:18px;padding:0 7px"><span class="dt"></span></span>Rendering chapters</div>
+          <div class="s" style="color:var(--ink-3)"><span class="chip" style="height:18px;padding:0 7px"><span class="dt" style="background:var(--line-2)"></span></span>Building table of contents</div>
+          <div class="s" style="color:var(--ink-3)"><span class="chip" style="height:18px;padding:0 7px"><span class="dt" style="background:var(--line-2)"></span></span>Validating EPUB</div>
+        </div>
+        <div class="card" style="background:var(--panel);gap:5px">
+          <div style="font-size:11.5px;color:var(--ink-2);line-height:1.5">You can keep writing — this runs in the background. The export uses a snapshot taken at the moment you pressed Export, so edits you make now won't half-appear in the file.</div>
+        </div>
+      </div>
+      <div class="modal-ft"><span class="meta">The Salt Road.epub</span><span class="sp"></span><button class="btn">Cancel</button><button class="btn">Hide</button></div>
+    </div>
+    <div class="modal" style="width:auto;flex:1">
+      <div class="modal-hd"><h3>Export finished</h3><span class="sp"></span><span class="chip chip--good"><span class="dt"></span>Valid EPUB 3</span></div>
+      <div class="modal-bd" style="gap:14px">
+        <div style="display:flex;gap:13px;align-items:flex-start">
+          <div class="cover-slot" style="border-style:solid;background:var(--surface)">cover</div>
+          <div style="display:flex;flex-direction:column;gap:6px;flex:1">
+            <div style="font-size:13.5px;font-weight:600">The Salt Road.epub</div>
+            <div class="meta">2.4 MB · 12 chapters · 84,102 words</div>
+            <div class="meta" style="word-break:break-all">~/Documents/papr/exports/</div>
+            <div style="display:flex;gap:7px;margin-top:3px"><button class="btn sm">Reveal in Finder</button><button class="btn sm">Open</button></div>
+          </div>
+        </div>
+        <div class="hr"></div>
+        <div class="card" style="gap:6px;border-color:#e8d5ad;background:var(--warn-weak)">
+          <div style="font-size:12px;font-weight:600;color:var(--warn)">2 notes from the validator</div>
+          <div style="font-size:11.5px;color:#7d5312;line-height:1.55">· Ch.7 uses a font that isn't embedded — readers will substitute.<br>· No ISBN set. Fine for beta readers; required for stores.</div>
+        </div>
+        <div class="opt-row"><div class="lft"><div class="t">Remember these settings</div><div class="d">Reuse for the next EPUB export of this project</div></div><div class="tg on" style="pointer-events:none"><span class="sw"></span></div></div>
+      </div>
+      <div class="modal-ft"><button class="btn ghost">Export another format</button><span class="sp"></span><button class="btn primary">Done</button></div>
+    </div>
+  </div>
+  <div class="note"><span class="tagl">INTENT</span><div><b>Named steps, not a bar alone.</b> A percentage tells you to wait; "Rendering chapters — 4 of 12" tells you the machine understands your book, which is what makes a ten-second wait tolerable. Two decisions do the real work: the export is taken from a <b>snapshot at the moment you pressed Export</b>, so you can keep writing without corrupting the file, and <b>Hide</b> sends it to the background instead of trapping you in a modal.</div></div>
+  <div class="note"><span class="tagl">INTENT</span><div>Completion answers <b>"where is it and is it any good"</b> — path, size, chapter count, and reveal/open in one reach. The validator notes are the part a flat Export menu can never offer: EPUB fails quietly in ways writers discover only after sending the file to a reader. Surfacing "font not embedded" and "no ISBN" here, phrased as consequences rather than error codes, is the difference between an export command and an export <i>feature</i>.</div></div>
+</div>
+
+</section>
+</div>
+
+<script src="js/v3.js"></script>
+</body>
+</html>
