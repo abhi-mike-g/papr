@@ -17,8 +17,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # CI is set by GitHub Actions automatically; playwright.config.ts reads it to
-    # parallelize e2e (workers:1 is local-only) and to build its own preview
-    # server (reuseExistingServer is disabled under CI).
+    # parallelize e2e (workers:1 is local-only) and to serve the build made by
+    # the steps below instead of building its own (reuseExistingServer is
+    # disabled under CI).
     steps:
       - uses: actions/checkout@v4
 
@@ -42,8 +43,40 @@ jobs:
       - name: Install Playwright browsers
         run: bunx playwright install --with-deps chromium
 
-      # Builds the app + serves preview via the webServer config, then runs every
-      # spec (research/export/settings/pwa + all regression + typeset/latex).
+      # The two asset sets that are downloaded (~504 MB LaTeX engine tarball,
+      # Typst fonts); the other syncs are regenerated locally on every run. No
+      # restore-keys: the syncs skip files that already exist, so an older cache
+      # would silently pin old assets.
+      - name: Restore synced assets
+        id: synced-assets
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            static/busytex
+            static/typst-assets
+          key: synced-assets-${{ hashFiles('scripts/sync-*.ts', 'bun.lock') }}
+
+      # Bounded on its own so a hung download fails here, not at the job limit.
+      - name: Sync assets
+        timeout-minutes: 10
+        run: bun run sync-assets
+
+      # Saved right away (not in a post-job step, which is skipped when the job
+      # fails) so a red test run doesn't cost the next one the download again.
+      - name: Save synced assets
+        if: steps.synced-assets.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            static/busytex
+            static/typst-assets
+          key: ${{ steps.synced-assets.outputs.cache-primary-key }}
+
+      - name: Build
+        run: bun run build
+
+      # Serves the build above via the webServer config, then runs every spec
+      # (research/export/settings/pwa + all regression + typeset/latex).
       - name: E2E tests
         run: bun run test:e2e
 
