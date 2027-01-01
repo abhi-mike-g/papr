@@ -4,6 +4,7 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { PullPage, PullReply, Restart, SyncTransport } from './cycle';
@@ -49,6 +50,28 @@ function decode(record: WireRecord): RecordState {
 	return state as RecordState;
 }
 
+/** One device's credentials on the server, and what it can do with them. */
+export interface Session {
+	deviceId: string;
+	transport(): SyncTransport;
+	/** The latest state of every record this device can read. */
+	records(): Promise<RecordState[]>;
+}
+
+export interface RealServer extends TestServer {
+	/** Another device of the same profile, with its own token. */
+	addDevice(): Promise<Session>;
+	removeDevice(deviceId: string): Promise<void>;
+	/** A second, unrelated profile on the same server. */
+	addProfile(): Promise<Session>;
+	/** SIGKILL, as a power cut or crash would end it, then start again on the same files. */
+	crash(): Promise<void>;
+	/** Run SQL on the server's database file, from outside. */
+	sql(statements: string): void;
+	/** Send a push whose connection is cut after half of the request body. */
+	pushCutOff(states: RecordState[], baseCursor: number, epoch: string): Promise<void>;
+}
+
 let bundle: string | undefined;
 /** One bundled file, as deployed (Bun 1.3.7 can hang loading the separate sources). */
 function serverBundle(): string {
@@ -62,12 +85,12 @@ function serverBundle(): string {
 	return bundle;
 }
 
-export async function startRealServer(): Promise<TestServer> {
+export async function startRealServer(): Promise<RealServer> {
 	const dir = mkdtempSync(join(tmpdir(), 'papr-sync-'));
 	const dbPath = join(dir, 'sync.sqlite');
 	let proc: ChildProcess;
 	let url = '';
-	let token = '';
+	let main = { token: '', deviceId: '' };
 
 	async function start(): Promise<void> {
 		proc = spawn('bun', [serverBundle()], {
@@ -84,13 +107,13 @@ export async function startRealServer(): Promise<TestServer> {
 		});
 	}
 
-	async function stop(): Promise<void> {
+	async function stop(signal: 'SIGTERM' | 'SIGKILL' = 'SIGTERM'): Promise<void> {
 		const exited = new Promise((resolve) => proc.once('exit', resolve));
-		proc.kill('SIGTERM');
+		proc.kill(signal);
 		await exited;
 	}
 
-	async function request(method: string, path: string, body?: unknown) {
+	async function request(token: string, method: string, path: string, body?: unknown) {
 		const res = await fetch(url + path, {
 			method,
 			headers: { authorization: `Bearer ${token}` },
@@ -104,38 +127,110 @@ export async function startRealServer(): Promise<TestServer> {
 		return { reply, code };
 	}
 
-	async function createProfile(): Promise<void> {
+	const newToken = () => {
 		const secret = randomBytes(32);
-		token = secret.toString('base64url');
-		await request('POST', '/v1/profiles', {
+		return { token: secret.toString('base64url'), tokenHash: sha256(secret) };
+	};
+
+	async function createProfile() {
+		const { token, tokenHash } = newToken();
+		const { reply } = await request('', 'POST', '/v1/profiles', {
 			profileId: randomBytes(32).toString('base64url'),
 			recoveryHash: sha256(randomBytes(32)),
-			tokenHash: sha256(secret),
+			tokenHash,
 			deviceName: 'dGVzdA'
 		});
+		return { token, deviceId: reply.deviceId as string };
 	}
 
-	const transport = (): SyncTransport => ({
-		async pull(since, epoch): Promise<PullReply> {
-			const query = epoch === undefined ? '' : `?since=${since}&epoch=${encodeURIComponent(epoch)}`;
-			const { reply, code } = await request('GET', `/v1/pull${query}`);
-			if (code) return { restart: code as Restart };
-			return { ...reply, states: reply.records.map(decode) } as PullPage;
-		},
-		async push(states, baseCursor, epoch) {
-			const records = await Promise.all(states.map(encode));
-			const { code } = await request('POST', '/v1/push', { epoch, baseCursor, records });
-			return code ? { ok: false, reason: code as 'stale' | Restart } : { ok: true };
-		}
-	});
+	/** `who` is read per request: wiping the server replaces the main device's token. */
+	function sessionOf(who: () => { token: string; deviceId: string }): Session {
+		const transport = (): SyncTransport => ({
+			async pull(since, epoch): Promise<PullReply> {
+				const query =
+					epoch === undefined ? '' : `?since=${since}&epoch=${encodeURIComponent(epoch)}`;
+				const { reply, code } = await request(who().token, 'GET', `/v1/pull${query}`);
+				if (code) return { restart: code as Restart };
+				return { ...reply, states: reply.records.map(decode) } as PullPage;
+			},
+			async push(states, baseCursor, epoch) {
+				const records = await Promise.all(states.map(encode));
+				const body = { epoch, baseCursor, records };
+				const { code } = await request(who().token, 'POST', '/v1/push', body);
+				return code ? { ok: false, reason: code as 'stale' | Restart } : { ok: true };
+			}
+		});
+		return {
+			get deviceId() {
+				return who().deviceId;
+			},
+			transport,
+			async records() {
+				const states: RecordState[] = [];
+				let since = 0;
+				let epoch: string | undefined;
+				for (;;) {
+					const page = await transport().pull(since, epoch);
+					if ('restart' in page) throw new Error(page.restart);
+					states.push(...page.states);
+					if (!page.more) return states;
+					({ cursor: since, epoch } = page);
+				}
+			}
+		};
+	}
+
+	function sql(statements: string): void {
+		const script = `new (require('bun:sqlite').Database)(process.argv[1]).exec(process.argv[2])`;
+		execFileSync('bun', ['-e', script, dbPath, statements], { stdio: 'pipe' });
+	}
 
 	await start();
-	await createProfile();
+	main = await createProfile();
+	const session = sessionOf(() => main);
 	return {
-		transport,
+		transport: session.transport,
+		records: session.records,
+		sql,
+		async addDevice() {
+			const { token, tokenHash } = newToken();
+			const body = { tokenHash, deviceName: 'dGVzdA' };
+			const { reply } = await request(main.token, 'POST', '/v1/devices', body);
+			return sessionOf(() => ({ token, deviceId: reply.deviceId }));
+		},
+		async removeDevice(deviceId) {
+			await request(main.token, 'DELETE', `/v1/devices/${deviceId}`);
+		},
+		async addProfile() {
+			const other = await createProfile();
+			return sessionOf(() => other);
+		},
+		async crash() {
+			await stop('SIGKILL');
+			await start();
+		},
+		async pushCutOff(states, baseCursor, epoch) {
+			const records = await Promise.all(states.map(encode));
+			const body = JSON.stringify({ epoch, baseCursor, records });
+			const { hostname, port } = new URL(url);
+			const head = [
+				'POST /v1/push HTTP/1.1',
+				`Host: ${hostname}`,
+				`Authorization: Bearer ${main.token}`,
+				`Content-Length: ${body.length}`
+			].join('\r\n');
+			await new Promise<void>((resolve, reject) => {
+				const socket = connect(Number(port), hostname);
+				socket.once('error', reject);
+				socket.write(`${head}\r\n\r\n${body.slice(0, body.length / 2)}`, () => {
+					setTimeout(() => socket.destroy(), 20); // the server is reading the body by now
+				});
+				socket.once('close', () => resolve());
+			});
+		},
 		async wipe() {
-			await request('DELETE', '/v1/profile');
-			await createProfile();
+			await request(main.token, 'DELETE', '/v1/profile');
+			main = await createProfile();
 		},
 		async backup() {
 			await stop();
@@ -150,22 +245,8 @@ export async function startRealServer(): Promise<TestServer> {
 		},
 		// The server drops old markers itself from S2 piece 6 on; until then, by hand.
 		expireDeletions() {
-			const sql = `UPDATE profiles SET marker_floor = coalesce((SELECT max(seq) FROM records WHERE deleted = 1), 0);
-				DELETE FROM records WHERE deleted = 1;`;
-			const script = `new (require('bun:sqlite').Database)(process.argv[1]).exec(process.argv[2])`;
-			execFileSync('bun', ['-e', script, dbPath, sql], { stdio: 'pipe' });
-		},
-		async records() {
-			const states: RecordState[] = [];
-			let since = 0;
-			let epoch: string | undefined;
-			for (;;) {
-				const page = await transport().pull(since, epoch);
-				if ('restart' in page) throw new Error(page.restart);
-				states.push(...page.states);
-				if (!page.more) return states;
-				({ cursor: since, epoch } = page);
-			}
+			sql(`UPDATE profiles SET marker_floor = coalesce((SELECT max(seq) FROM records WHERE deleted = 1), 0);
+				DELETE FROM records WHERE deleted = 1;`);
 		},
 		async close() {
 			await stop();
