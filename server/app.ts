@@ -5,6 +5,7 @@ import type { Config } from './config';
 import { deviceRoutes } from './devices';
 import { apiError, errorResponse } from './errors';
 import { profileRoutes } from './profiles';
+import { recordRoutes } from './records';
 
 export interface Deps {
 	config: Config;
@@ -25,7 +26,8 @@ export type Route = readonly [method: string, pattern: string, handler: Handler]
 const ROUTES: readonly Route[] = [
 	['GET', '/v1/health', () => Response.json({ ok: true })],
 	...profileRoutes,
-	...deviceRoutes
+	...deviceRoutes,
+	...recordRoutes
 ];
 
 /** The pattern's parameters when `path` matches it. */

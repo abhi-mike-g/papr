@@ -14,7 +14,7 @@ import type * as SettingsRepo from '../settings-repo';
 import type * as SnapshotRepo from '../snapshot-repo';
 import type * as Cycle from './cycle';
 import type * as LocalState from './local-state';
-import type { PullPage, SyncTransport } from './cycle';
+import type { PullReply, Restart, SyncTransport } from './cycle';
 import type { RecordState } from './types';
 
 /** Deep copy of a wire value; Blobs are immutable and shared, as a real transport could. */
@@ -26,38 +26,70 @@ function cloneWire<T>(value: T): T {
 
 const keyOf = (s: RecordState): string => `${s.table}:${s.pk}`;
 
-export interface FakeServer {
+/** What the convergence suite needs of a server: the fake below, or the real one (real-server.ts). */
+export interface TestServer {
 	/** A transport onto this server (every transport shares its store). */
 	transport(): SyncTransport;
 	/** Forget everything, as a deleted or brand-new server (seq restarts at 0). */
-	wipe(): void;
+	wipe(): void | Promise<void>;
+	/** Take a backup; calling the result puts the server back to it, unannounced. */
+	backup(): Promise<() => Promise<void>>;
+	/** Drop every delete marker, as the server does 90 days after the deletion. */
+	expireDeletions(): void | Promise<void>;
 	/** The latest state of every record, in seq order (test introspection). */
+	records(): RecordState[] | Promise<RecordState[]>;
+	close(): void | Promise<void>;
+}
+
+export interface FakeServer extends TestServer {
 	records(): RecordState[];
 }
 
+/** The server two-device.test.ts runs against; two-device.real.test.ts swaps in the real one. */
+export const suiteServer: { start(): Promise<TestServer> } = {
+	start: async () => createFakeServer()
+};
+
 /**
  * The server side of the SyncTransport contract, in memory: the latest state
- * per record (compaction), a global seq, pages of `pageSize`, and stale
- * detection — a push is rejected whole when any of its records changed on the
- * server after `baseCursor`.
+ * per record (compaction), a global seq, pages of `pageSize`, stale detection —
+ * a push is rejected whole when any of its records changed on the server after
+ * `baseCursor` — and the two restarts. Same rules as server/records.ts.
  */
 export function createFakeServer(pageSize = 50): FakeServer {
+	let history = crypto.randomUUID();
 	let seq = 0;
-	const store = new Map<string, { seq: number; state: RecordState }>();
+	let floor = 0;
+	let store = new Map<string, { seq: number; state: RecordState }>();
 	const ordered = () => [...store.values()].sort((a, b) => a.seq - b.seq);
 
+	function check(epoch: string, cursor: number): Restart | undefined {
+		const [id, startedAt] = epoch.split('#');
+		if (id !== history) return 'epoch_changed';
+		if (cursor > seq) {
+			history = crypto.randomUUID();
+			return 'epoch_changed';
+		}
+		return floor > Math.max(cursor, Number(startedAt)) ? 'cursor_expired' : undefined;
+	}
+
 	const transport = (): SyncTransport => ({
-		async pull(since: number): Promise<PullPage> {
+		async pull(since: number, epoch?: string): Promise<PullReply> {
+			const restart = epoch === undefined ? undefined : check(epoch, since);
+			if (restart) return { restart };
 			const newer = ordered().filter((e) => e.seq > since);
 			const page = newer.slice(0, pageSize);
 			const more = newer.length > page.length;
 			return {
 				states: page.map((e) => cloneWire(e.state)),
 				cursor: more ? page[page.length - 1].seq : seq,
-				more
+				more,
+				epoch: epoch ?? `${history}#${floor}`
 			};
 		},
-		async push(states: RecordState[], baseCursor: number) {
+		async push(states: RecordState[], baseCursor: number, epoch: string) {
+			const restart = check(epoch, baseCursor);
+			if (restart) return { ok: false, reason: restart } as const;
 			if (states.some((s) => (store.get(keyOf(s))?.seq ?? 0) > baseCursor))
 				return { ok: false, reason: 'stale' } as const;
 			for (const s of states) store.set(keyOf(s), { seq: ++seq, state: cloneWire(s) });
@@ -70,8 +102,25 @@ export function createFakeServer(pageSize = 50): FakeServer {
 		wipe() {
 			store.clear();
 			seq = 0;
+			floor = 0;
+			history = crypto.randomUUID();
 		},
-		records: () => ordered().map((e) => cloneWire(e.state))
+		async backup() {
+			const saved = { history, seq, floor, store: new Map(store) };
+			return async () => {
+				({ history, seq, floor } = saved);
+				store = new Map(saved.store);
+			};
+		},
+		expireDeletions() {
+			for (const [key, e] of store)
+				if (e.state.deleted) {
+					floor = Math.max(floor, e.seq);
+					store.delete(key);
+				}
+		},
+		records: () => ordered().map((e) => cloneWire(e.state)),
+		close() {}
 	};
 }
 

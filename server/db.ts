@@ -88,3 +88,13 @@ export function openDatabase(path: string): Database {
 	}
 	return db;
 }
+
+/**
+ * Close the database with everything in its main file. SQLite normally does that
+ * itself on the last close, but not while Bun still holds cached statements, and
+ * then a copy of the file alone would be missing the latest writes.
+ */
+export function closeDatabase(db: Database): void {
+	db.run('PRAGMA wal_checkpoint(TRUNCATE)');
+	db.close();
+}

@@ -2,7 +2,7 @@
 // Settings come from the environment; see config.ts.
 import { createApp } from './app';
 import { loadConfig } from './config';
-import { openDatabase } from './db';
+import { closeDatabase, openDatabase } from './db';
 
 function start(): void {
 	const config = loadConfig(process.env);
@@ -13,7 +13,7 @@ function start(): void {
 
 	const stop = async () => {
 		await server.stop(); // lets requests in flight finish
-		db.close();
+		closeDatabase(db);
 		process.exit(0);
 	};
 	process.on('SIGTERM', stop);

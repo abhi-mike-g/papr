@@ -66,7 +66,7 @@ snapshots  (id, documentId, content, createdAt, label)
 folders    (id, name, order)
 texCache   (path, tlVersion, size, fetchedAt, origin['bundle'|'fetch'])  // blob → OPFS; APP-GLOBAL
 settings   (key, value)
-syncState  (key, value)          // DEVICE-LOCAL, never synced: deviceId, hlc, cursor, deferred (DR-013)
+syncState  (key, value)          // DEVICE-LOCAL, never synced: deviceId, hlc, cursor, epoch, deferred (DR-013)
 syncMeta   ([table+pk], dirty)   // per-record field clocks, content base, delete marker, dirty flag
 ```
 - `content` = **ProseMirror JSON** (rich-text docs) or **UTF-8 source** (typeset files: `.typ`/`.tex`). Never HTML.

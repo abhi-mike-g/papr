@@ -13,6 +13,9 @@ const STATUS = {
 	method_not_allowed: 405,
 	profile_exists: 409,
 	token_in_use: 409,
+	stale: 409,
+	epoch_changed: 409,
+	cursor_expired: 409,
 	payload_too_large: 413,
 	internal: 500
 } as const;

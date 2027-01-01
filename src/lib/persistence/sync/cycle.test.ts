@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { formatHlc } from './hlc';
 import { createFakeServer, loadDevice, type Device } from './test-harness';
-import type { PullPage, SyncTransport } from './cycle';
+import type { PullPage, PullReply, Restart, SyncTransport } from './cycle';
 import type { FieldValue, Hlc, RecordState } from './types';
 import type { AssetId, DocumentId, ProjectId } from '$lib/shared/types';
 
@@ -41,25 +41,43 @@ function assetState(pk: string, filename: string, clock = rc()): RecordState {
 	};
 }
 
-/** Serves the given pages in order, then empty pages at the last cursor; records pushes. */
-function scripted(pages: PullPage[], reply: 'ok' | 'stale' = 'ok') {
+type Scripted = (Omit<PullPage, 'epoch'> & { epoch?: string }) | { restart: Restart };
+
+/**
+ * Serves the given replies in order, then empty pages at the last cursor;
+ * records requests. Pages belong to epoch 'e1' unless they say otherwise.
+ * `pushReplies` are used up in order, then every push is accepted.
+ */
+function scripted(pages: Scripted[], pushReplies: ('stale' | Restart)[] = []) {
 	const queue = [...pages];
+	const refusals = [...pushReplies];
 	let cursor = 0;
-	const log = { pulls: [] as number[], pushes: [] as { states: RecordState[]; base: number }[] };
+	const log = {
+		pulls: [] as { since: number; epoch?: string }[],
+		pushes: [] as { states: RecordState[]; base: number; epoch: string }[]
+	};
 	const transport: SyncTransport = {
-		async pull(since) {
-			log.pulls.push(since);
+		async pull(since, epoch): Promise<PullReply> {
+			log.pulls.push({ since, epoch });
 			const page = queue.shift() ?? { states: [], cursor, more: false };
+			if ('restart' in page) return page;
 			cursor = page.cursor;
-			return page;
+			return { epoch: 'e1', ...page };
 		},
-		async push(states, base) {
-			log.pushes.push({ states, base });
-			return reply === 'ok' ? { ok: true } : { ok: false, reason: 'stale' };
+		async push(states, base, epoch) {
+			log.pushes.push({ states, base, epoch });
+			const reason = refusals.shift();
+			return reason ? { ok: false, reason } : { ok: true };
 		}
 	};
 	return { transport, log };
 }
+
+/** Everything a device stores, sync bookkeeping included (the clock aside: reading ticks nothing). */
+const everything = async (d: Device): Promise<unknown> =>
+	Object.fromEntries(
+		await Promise.all(d.db.tables.map(async (t) => [t.name, await t.toArray()] as const))
+	);
 
 const stored = async (d: Device): Promise<unknown> => (await d.db.syncState.get('deferred'))?.value;
 
@@ -243,7 +261,7 @@ describe('syncCycle (FR-140, FR-141)', () => {
 	it('stale pushes stop after maxRounds and stay dirty', async () => {
 		const d = await device('D');
 		await d.projects.createProject({ name: 'Mine', type: 'note' });
-		const { transport, log } = scripted([], 'stale');
+		const { transport, log } = scripted([], ['stale', 'stale', 'stale']);
 
 		const res = await d.cycle.syncCycle(transport, { maxRounds: 3 });
 
@@ -267,5 +285,136 @@ describe('syncCycle (FR-140, FR-141)', () => {
 		const d = await device('D');
 		const { transport } = scripted([{ states: [], cursor: 0, more: true }]);
 		await expect(d.cycle.syncCycle(transport)).rejects.toThrow(/cursor/);
+	});
+});
+
+describe('server history: epochs and restarts (FR-144, FR-145)', () => {
+	it('the first pull names no epoch; its epoch then goes with every pull and push', async () => {
+		const d = await device('D');
+		await d.projects.createProject({ name: 'Mine', type: 'note' });
+		const { transport, log } = scripted([
+			{ states: [projectState('p1', 'P1')], cursor: 1, more: true },
+			{ states: [projectState('p2', 'P2')], cursor: 2, more: false }
+		]);
+
+		await d.cycle.syncCycle(transport);
+		await d.cycle.syncCycle(transport);
+
+		expect(log.pulls).toEqual([
+			{ since: 0, epoch: undefined },
+			{ since: 1, epoch: 'e1' },
+			{ since: 2, epoch: 'e1' }
+		]);
+		expect(log.pushes.map((p) => [p.base, p.epoch])).toEqual([[2, 'e1']]);
+	});
+
+	it('a page without an epoch is an error: the cursor would belong to nothing', async () => {
+		const d = await device('D');
+		for (const epoch of ['', undefined, 7]) {
+			const transport: SyncTransport = {
+				pull: async () => ({ states: [], cursor: 3, more: false, epoch }) as unknown as PullPage,
+				push: async () => ({ ok: true })
+			};
+			await expect(d.cycle.syncCycle(transport)).rejects.toThrow(/epoch/);
+		}
+		expect(await d.local.getCursor()).toBe(0);
+	});
+
+	it('epoch changed on pull: uploads everything again and downloads from the start', async () => {
+		const d = await device('D');
+		const gone = await d.projects.createProject({ name: 'Deleted', type: 'book' });
+		const kept = await d.projects.createProject({ name: 'Kept', type: 'book' });
+		await d.projects.deleteProject(gone.id);
+		const { transport, log } = scripted([
+			{ states: [], cursor: 7, more: false },
+			{ restart: 'epoch_changed' },
+			{ states: [projectState('p9', 'On the new server')], cursor: 1, more: false, epoch: 'e2' }
+		]);
+		await d.cycle.syncCycle(transport);
+		expect(await d.local.listDirty()).toEqual([]);
+
+		const res = await d.cycle.syncCycle(transport);
+
+		expect(log.pulls.slice(1)).toEqual([
+			{ since: 7, epoch: 'e1' },
+			{ since: 0, epoch: undefined }
+		]);
+		const again = log.pushes[1];
+		expect([again.base, again.epoch]).toEqual([1, 'e2']);
+		// Deletions go up again too, or the reset server could revive what they deleted.
+		expect(again.states.find((s) => s.pk === gone.id)?.deleted).toBeDefined();
+		expect(again.states.find((s) => s.pk === kept.id)?.fields.name?.value).toBe('Kept');
+		expect(res.stopped).toBeUndefined();
+		expect(await d.db.projects.get('p9' as ProjectId)).toBeDefined();
+		expect(await d.local.listDirty()).toEqual([]);
+	});
+
+	it('epoch changed on push: the same, and the push is made again', async () => {
+		const d = await device('D');
+		await d.projects.createProject({ name: 'Mine', type: 'note' });
+		const { transport, log } = scripted(
+			[
+				{ states: [], cursor: 7, more: false },
+				{ states: [], cursor: 0, more: false, epoch: 'e2' }
+			],
+			['epoch_changed']
+		);
+
+		const res = await d.cycle.syncCycle(transport);
+
+		expect(log.pulls[1]).toEqual({ since: 0, epoch: undefined });
+		expect(log.pushes.map((p) => [p.base, p.epoch])).toEqual([
+			[7, 'e1'],
+			[0, 'e2']
+		]);
+		expect(res.pushed).toBe(1);
+	});
+
+	it('a server that keeps changing its epoch cannot loop a cycle forever', async () => {
+		const d = await device('D');
+		await d.projects.createProject({ name: 'Mine', type: 'note' });
+		const { transport, log } = scripted(Array(20).fill({ restart: 'epoch_changed' }));
+
+		await d.cycle.syncCycle(transport, { maxRounds: 3 });
+
+		expect(log.pulls).toHaveLength(3);
+		expect(log.pushes).toEqual([]);
+		expect(await d.local.listDirty()).toHaveLength(1);
+	});
+
+	it('cursor expired on pull: stops before changing anything at all', async () => {
+		const d = await device('D');
+		const { transport, log } = scripted([
+			{ states: [assetState('a1', 'waiting.png')], cursor: 3, more: false },
+			{ restart: 'cursor_expired' },
+			{ restart: 'cursor_expired' }
+		]);
+		await d.cycle.syncCycle(transport);
+		const p = await d.projects.createProject({ name: 'Unsynced', type: 'note' });
+		// The deferred asset could apply now, but even that has to wait.
+		d.opfs.set('assets/p1/a1', new Blob(['png']));
+		const before = await everything(d);
+
+		for (let i = 0; i < 2; i++) {
+			const res = await d.cycle.syncCycle(transport);
+			expect(res).toMatchObject({ stopped: 'cursor_expired', pulled: 0, pushed: 0, changed: [] });
+			expect(res.deferred).toBe(1);
+		}
+
+		expect(await everything(d)).toEqual(before);
+		expect(log.pushes).toEqual([]);
+		expect((await d.local.listDirty()).map((s) => s.pk)).toEqual([p.id]);
+	});
+
+	it('cursor expired on push: stops, and the unsynced work stays queued', async () => {
+		const d = await device('D');
+		await d.projects.createProject({ name: 'Unsynced', type: 'note' });
+		const { transport, log } = scripted([], ['cursor_expired']);
+
+		const res = await d.cycle.syncCycle(transport);
+
+		expect(res).toMatchObject({ stopped: 'cursor_expired', pushed: 0 });
+		expect(log.pulls).toHaveLength(1);
+		expect(await d.local.listDirty()).toHaveLength(1);
 	});
 });

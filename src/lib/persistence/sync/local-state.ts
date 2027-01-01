@@ -7,6 +7,7 @@ import { sameState } from './merge';
 import type { FieldValue, Hlc, RecordState, SyncMetaRecord, SyncedTable } from './types';
 
 const CURSOR_KEY = 'cursor';
+const EPOCH_KEY = 'epoch';
 const EMPTY_SCENE = { scene: { elements: [] as unknown[] }, thumbnail: null };
 
 function clockOf(meta: SyncMetaRecord | undefined, unit: string): Hlc {
@@ -181,4 +182,25 @@ export async function getCursor(): Promise<number> {
 
 export async function setCursor(n: number): Promise<void> {
 	await db.syncState.put({ key: CURSOR_KEY, value: n });
+}
+
+/** The server history the cursor belongs to (opaque); undefined before the first pull. */
+export async function getEpoch(): Promise<string | undefined> {
+	const row = await db.syncState.get(EPOCH_KEY);
+	return typeof row?.value === 'string' ? row.value : undefined;
+}
+
+export async function setEpoch(epoch: string): Promise<void> {
+	await db.syncState.put({ key: EPOCH_KEY, value: epoch });
+}
+
+/**
+ * The server's history was reset: queue every record for upload, and pull from
+ * the start. One transaction, or a crash in between would skip the re-upload.
+ */
+export async function startOver(): Promise<void> {
+	await db.transaction('rw', db.syncMeta, db.syncState, async () => {
+		await markAllDirty();
+		await db.syncState.bulkDelete([CURSOR_KEY, EPOCH_KEY]);
+	});
 }

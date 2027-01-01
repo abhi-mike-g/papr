@@ -1,9 +1,10 @@
 // Multi-device convergence (FR-140, FR-141; design §5, §6.2, §7): two or three
-// isolated devices (own IndexedDB database, own OPFS) sync through an
-// in-memory server with the real repositories, capture, apply and syncCycle.
+// isolated devices (own IndexedDB database, own OPFS) sync through a server with
+// the real repositories, capture, apply and syncCycle. The server is in memory
+// here; two-device.real.test.ts runs this same file against the real one.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { isSyncedSettingKey } from './fields';
-import { createFakeServer, loadDevice, type Device, type FakeServer } from './test-harness';
+import { loadDevice, suiteServer, type Device, type TestServer } from './test-harness';
 import type { CycleResult, SyncTransport } from './cycle';
 import type { SceneElement } from './scene-merge';
 import type {
@@ -20,7 +21,7 @@ import type {
 // Controlled wall clocks start an hour ahead, so they order after every setup write.
 const T0 = Date.now() + 3_600_000;
 
-let server: FakeServer;
+let server: TestServer;
 let devices: Device[] = [];
 
 async function device(name: string): Promise<Device> {
@@ -29,13 +30,14 @@ async function device(name: string): Promise<Device> {
 	return d;
 }
 
-beforeEach(() => {
-	server = createFakeServer();
+beforeEach(async () => {
+	server = await suiteServer.start();
 });
 
 afterEach(async () => {
 	for (const d of devices) await d.dispose();
 	devices = [];
+	await server.close();
 });
 
 const sync = (d: Device): Promise<CycleResult> => d.cycle.syncCycle(server.transport());
@@ -52,13 +54,13 @@ function racing(meanwhile: () => Promise<unknown>): SyncTransport {
 	const inner = server.transport();
 	let raced = false;
 	return {
-		pull: (since) => inner.pull(since),
-		async push(states, baseCursor) {
+		pull: (since, epoch) => inner.pull(since, epoch),
+		async push(states, baseCursor, epoch) {
 			if (!raced) {
 				raced = true;
 				await meanwhile();
 			}
-			return inner.push(states, baseCursor);
+			return inner.push(states, baseCursor, epoch);
 		}
 	};
 }
@@ -505,11 +507,7 @@ describe('two devices converge (FR-140, FR-141)', () => {
 		const before = await syncedRows(A);
 		expect(await syncedRows(B)).toEqual(before);
 
-		server.wipe();
-		for (const d of [A, B]) {
-			await d.local.markAllDirty();
-			await d.local.setCursor(0);
-		}
+		await server.wipe();
 		await syncAll(A, B, A);
 
 		for (const d of [A, B]) {
@@ -518,8 +516,93 @@ describe('two devices converge (FR-140, FR-141)', () => {
 			expect(await dirtyCount(d)).toBe(0);
 		}
 		// One server record per record (and per delete marker), none twice.
-		const keys = server.records().map((s) => `${s.table}:${s.pk}`);
+		const keys = (await server.records()).map((s) => `${s.table}:${s.pk}`);
 		expect(new Set(keys).size).toBe(keys.length);
+	});
+
+	it('server restored from a backup: what the backup lost comes back', async () => {
+		const { A, B, p, chapters } = await sharedBook();
+		const restore = await server.backup();
+		const backedUp = await server.records();
+		// After the backup, both devices push, and both know the server took it.
+		await A.documents.saveContent(chapters[0].id, pmDoc('A after the backup'));
+		await A.documents.deleteDocument(chapters[2].id);
+		await sync(A);
+		await B.documents.createDocument({
+			projectId: p.id,
+			title: 'B after the backup',
+			type: 'chapter',
+			content: pmDoc('new on B')
+		});
+		await syncAll(B, A, B);
+		const before = (await syncedRows(A)).documents;
+		expect((await syncedRows(B)).documents).toEqual(before);
+
+		await restore();
+		expect(await server.records()).toEqual(backedUp); // the server really went back
+		await syncAll(A, B, A);
+
+		const after = await syncedRows(A);
+		expect(await syncedRows(B)).toEqual(after);
+		for (const doc of before) expect(after.documents).toContainEqual(doc);
+		expect(await A.documents.getDocument(chapters[2].id)).toBeUndefined();
+		// The backup's older version of the edited chapter could be an edit nobody has
+		// seen, so it is kept as a copy (R5): one, the same on both devices.
+		expect((await copyDocs(A, chapters[0].id)).map((c) => c.content)).toEqual([pmDoc('One')]);
+		expect(after.documents).toHaveLength(before.length + 1);
+		for (const d of [A, B]) expect(await dirtyCount(d)).toBe(0);
+		// A device that joins now gets it all from the server.
+		const C = await device('C');
+		await sync(C);
+		expect(await syncedRows(C)).toEqual(after);
+	});
+
+	it('away longer than deletions are kept: stops, and changes nothing', async () => {
+		const { A, B, p, chapters } = await sharedBook();
+		await sync(B);
+		// B goes away with unsynced work: an edit to a document A deletes, and a new one.
+		await B.documents.saveContent(chapters[1].id, pmDoc('B, unsynced'));
+		await B.documents.createDocument({ projectId: p.id, title: 'Only on B', type: 'chapter' });
+		await A.documents.deleteDocument(chapters[1].id);
+		await sync(A);
+		await server.expireDeletions();
+		const local = { rows: await syncedRows(B), dirty: await dirtyCount(B) };
+		const remote = await server.records();
+
+		for (let i = 0; i < 2; i++)
+			expect(await sync(B)).toMatchObject({
+				stopped: 'cursor_expired',
+				pulled: 0,
+				pushed: 0,
+				changed: []
+			});
+
+		expect({ rows: await syncedRows(B), dirty: await dirtyCount(B) }).toEqual(local);
+		expect(await server.records()).toEqual(remote);
+	});
+
+	it('a push whose reply is lost is neither lost nor duplicated', async () => {
+		const { A, B, chapters } = await sharedBook();
+		await A.documents.saveContent(chapters[0].id, pmDoc('sent, reply lost'));
+		const inner = server.transport();
+		const dropsReply: SyncTransport = {
+			pull: (since, epoch) => inner.pull(since, epoch),
+			async push(states, baseCursor, epoch) {
+				await inner.push(states, baseCursor, epoch);
+				throw new Error('connection lost');
+			}
+		};
+		await expect(A.cycle.syncCycle(dropsReply)).rejects.toThrow('connection lost');
+
+		await syncAll(A, B, A);
+
+		for (const d of [A, B]) {
+			expect((await d.documents.getDocument(chapters[0].id))?.content).toEqual(
+				pmDoc('sent, reply lost')
+			);
+			expect(await countCopies(d)).toBe(0);
+			expect(await dirtyCount(d)).toBe(0);
+		}
 	});
 
 	it('stale push pulls then retries', async () => {
@@ -534,8 +617,8 @@ describe('two devices converge (FR-140, FR-141)', () => {
 		let stale = 0;
 		const counting: SyncTransport = {
 			pull: race.pull,
-			async push(states, baseCursor) {
-				const res = await race.push(states, baseCursor);
+			async push(states, baseCursor, epoch) {
+				const res = await race.push(states, baseCursor, epoch);
 				if (!res.ok) stale++;
 				return res;
 			}

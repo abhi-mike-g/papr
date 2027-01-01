@@ -14,6 +14,20 @@ export const hashOf = (secret: string): string =>
 
 export const b64 = (text: string): string => Buffer.from(text).toString('base64url');
 
+/** A record as `push` sends it; `data` is given as readable text. */
+export const rec = (key: string, text: string, deleted = false) => ({
+	key,
+	deleted,
+	data: b64(text)
+});
+
+/** A pulled page as `[key, text]` pairs, a deletion marked with a leading `-`. */
+export const read = (res: Reply): [string, string][] =>
+	res.body.records.map((r: { key: string; deleted: boolean; data: string }) => [
+		(r.deleted ? '-' : '') + r.key,
+		Buffer.from(r.data, 'base64url').toString()
+	]);
+
 export interface Reply {
 	status: number;
 	/** The parsed JSON body; undefined when there is none. */
@@ -47,6 +61,16 @@ export function testServer(env: Record<string, string> = {}) {
 		db,
 		clock,
 		call,
+		/** Without an epoch: a download from the start. */
+		pull(token: string, since?: number, epoch?: string) {
+			const q = new URLSearchParams();
+			if (since !== undefined) q.set('since', String(since));
+			if (epoch !== undefined) q.set('epoch', epoch);
+			return call('GET', `/v1/pull?${q}`, { token });
+		},
+		push(token: string, epoch: string, baseCursor: number, records: unknown[]) {
+			return call('POST', '/v1/push', { token, body: { epoch, baseCursor, records } });
+		},
 		/** The same database under different settings, as after a restart. */
 		restart(next: Record<string, string>) {
 			app = createApp({ ...deps, config: loadConfig(next) });

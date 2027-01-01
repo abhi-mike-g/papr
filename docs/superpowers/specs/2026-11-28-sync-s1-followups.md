@@ -7,6 +7,10 @@ must handle it. Items marked **BLOCKER** must land before automatic sync runs fo
 
 ## S2: sync server
 
+**Progress (2027-01-02):** both items below are done in S2 piece 3 (`server/records.ts`, `cycle.ts`). S1's whole
+convergence suite also runs against the real server (`two-device.real.test.ts`). Still to come in S2: dropping expired
+delete markers (piece 6) and the admin command for a restored backup (piece 7).
+
 - Implement the `SyncTransport` contract exactly as documented in `src/lib/persistence/sync/cycle.ts`:
   - A push is all-or-nothing, and a stale push stores nothing.
   - A push is stale when any pushed record key's latest seq is greater than `baseCursor`. This includes the
@@ -87,6 +91,17 @@ must handle it. Items marked **BLOCKER** must land before automatic sync runs fo
 - Consider merging `tags` and `metadata.labels` as a union. Today a whole-unit last-writer-wins loses one of two
   concurrently added labels.
 
+## S6: ship
+
+- Run the server as one bundled file (`bun build server/main.ts --target=bun`), not from its source files. Started
+  from separate files, Bun 1.3.7 sometimes hangs while loading them, before any server code runs: 9 of about 11,000
+  starts, against none for the bundle. systemd would see a live process that never listens.
+
+- Back up a **running** server with SQLite's own means (`VACUUM INTO` or the backup API), never by copying
+  `papr-sync.sqlite`: recent writes live in the `-wal` file beside it. A cleanly stopped server's file is complete.
+- After restoring a backup, run the admin command that marks the server as restored. Documents edited since the
+  backup then get one conflict copy each, holding the backup's older version (R5: it could be an edit nobody saw).
+
 ## Spec gaps
 
 - ~~The stored-scene contract is recorded only in code.~~ Done on 2026-12-22: FR-045 now records the minimal
@@ -95,6 +110,8 @@ must handle it. Items marked **BLOCKER** must land before automatic sync runs fo
 
 ## Test-suite notes
 
+- `tests/dev-smoke.test.ts` can fail on a cold CI runner (run 53203086348): Vite rebuilt its dependency bundle during
+  the first page load, and the click on a project type never left the dashboard within 5 s. Not fixed in S2.
 - `tests/print-layout.test.ts` failed intermittently on this branch, once per full run, a different test each time:
   - INT-11 got a "500 Internal Error" on `/`.
   - FR-035/FR-121's typography slider didn't register.
