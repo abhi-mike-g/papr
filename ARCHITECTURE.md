@@ -536,7 +536,7 @@ Capability → FRs → primary Screen(s) → owning Module(s).
 **S3 — Crypto + linking:** FR-142/143 — key derivation, recovery phrase, record/blob encryption, PAKE linking (CPace or SPAKE2), tested against the real server.
 **S4 — Engine + live views:** FR-145/146 — scheduler, Web Locks, initial upload/download, blobs, offline queue, error states, remote-change events into dashboard / workspace / open editor. **Required:** the full reconcile after *cursor expired*, which never drops unsynced local work (FR-145). **Blockers carried from S1** (both must land before sync runs for users; details in `docs/superpowers/specs/2026-11-28-sync-s1-followups.md`): the open diagram canvas merges incoming scenes before its next autosave (FR-146); image bytes referenced only by tombstones are dropped, never carried back by the scene `files` union.
 **S5 — UI:** FR-147 — CMP-27–30, SCR-11, SCR-09 Sync section, status bar, copy changes, e2e flows.
-**S6 — Ship:** `Deploy.md` (VPS + Caddy + systemd + SQLite/blob backups), provider and monthly cost ceiling, NFR-07/08 audits.
+**S6 — Ship:** `Deploy.md` (VPS + Caddy + systemd + SQLite/blob backups); **required:** a health check on `/v1/health` that restarts the server when it does not come up or stops answering (a running process is not proof: it can hang before it listens); provider and monthly cost ceiling, NFR-07/08 audits.
 
 *Post-MVP, one cluster per line:*
 **Interchange export:** FR-102 (ODT, RTF, EPUB) — extends the Phase 8 pipeline; no new dependency.

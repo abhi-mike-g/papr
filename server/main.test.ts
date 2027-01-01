@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { b64, random32 } from './test-client';
 
 // Run as one bundled file, as it should be deployed: started from its separate
-// source files, Bun 1.3.7 hangs while loading them about once in 1,200 starts.
+// source files, Bun 1.3.7 hangs while loading them about once in 1,000 starts.
 let built: string;
 beforeAll(async () => {
 	built = mkdtempSync(join(tmpdir(), 'papr-sync-build-'));

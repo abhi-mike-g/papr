@@ -45,6 +45,10 @@ delete markers (piece 6) and the admin command for a restored backup (piece 7).
   - Only clean records the server no longer has are removed.
 
   Until it exists, `syncCycle` stops on that reply and changes nothing.
+- Reduce conflict copies after a backup restore (owner, 2027-01-02). Today every document edited since the backup
+  gets a copy of its older version, because a device can't tell an old version it has already moved past from an edit
+  it never saw (R5). Remembering the content versions a device has already taken in would tell them apart. It must
+  never drop a version no device has seen.
 - Batch pushes by bytes as well as by count. The server caps one push request, and a batch of 200 full states (long
   chapters, drawings with embedded images) can exceed it. A single record over the cap needs its ciphertext stored
   as a file.
@@ -93,10 +97,19 @@ delete markers (piece 6) and the admin command for a restored backup (piece 7).
 
 ## S6: ship
 
-- Run the server as one bundled file (`bun build server/main.ts --target=bun`), not from its source files. Started
-  from separate files, Bun 1.3.7 sometimes hangs while loading them, before any server code runs: 9 of about 11,000
-  starts, against none for the bundle. systemd would see a live process that never listens.
+- **Required (owner, 2027-01-02):** a health check that restarts the server if it doesn't come up. It must ask
+  `/v1/health`, at startup and while running. "The process exists" is not enough: see the hang below.
+- Startup hang, measured on 2027-01-02. On Bun 1.3.7 a process that loads several source files can stop before any of
+  our code runs: no database, no port, no output, and it never recovers.
 
+  | Command | Bun 1.3.7 | Bun 1.5.0 |
+  |---|---|---|
+  | Server from its source files | 14 of 15,208 hung | 0 of 6,314 |
+  | `bun test` on the server tests | 9 of 5,132 hung | 0 of 6,315 |
+  | `bun build` of the server | 4 of 4,069 hung | 0 of 6,313 |
+  | Server from one bundled file | 0 of 16,052 | not measured |
+
+  So deploy on Bun 1.5.0 or later **and** as one bundled file (`bun build server/main.ts --target=bun`). CI uses 1.5.0.
 - Back up a **running** server with SQLite's own means (`VACUUM INTO` or the backup API), never by copying
   `papr-sync.sqlite`: recent writes live in the `-wal` file beside it. A cleanly stopped server's file is complete.
 - After restoring a backup, run the admin command that marks the server as restored. Documents edited since the

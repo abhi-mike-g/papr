@@ -73,14 +73,14 @@ export interface RealServer extends TestServer {
 }
 
 let bundle: string | undefined;
-/** One bundled file, as deployed (Bun 1.3.7 can hang loading the separate sources). */
+/** One bundled file, as deployed. Bun 1.3.7 can hang loading separate sources: here too, so fail by name. */
 function serverBundle(): string {
 	if (bundle === undefined) {
 		const dir = mkdtempSync(join(tmpdir(), 'papr-sync-build-'));
 		process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
 		bundle = join(dir, 'server.js');
 		const args = ['build', 'server/main.ts', '--target=bun', `--outfile=${bundle}`];
-		execFileSync('bun', args, { stdio: 'pipe' });
+		execFileSync('bun', args, { stdio: 'pipe', timeout: 20_000 });
 	}
 	return bundle;
 }
