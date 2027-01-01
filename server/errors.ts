@@ -2,9 +2,18 @@
 // on and show by name; the message is for people reading logs or curl output.
 const STATUS = {
 	bad_request: 400,
+	unauthorized: 401,
+	device_removed: 401,
+	profile_deleted: 401,
 	origin_not_allowed: 403,
+	profiles_closed: 403,
+	recovery_rejected: 403,
 	not_found: 404,
+	profile_not_found: 404,
 	method_not_allowed: 405,
+	profile_exists: 409,
+	token_in_use: 409,
+	payload_too_large: 413,
 	internal: 500
 } as const;
 

@@ -10,6 +10,8 @@ export interface Config {
 	dbPath: string;
 	/** Exact `Origin` values whose pages may call this server. Empty: no browser may. */
 	allowedOrigins: string[];
+	/** False closes the server to new profiles; existing ones are unaffected. */
+	newProfiles: boolean;
 }
 
 type Env = Record<string, string | undefined>;
@@ -30,6 +32,12 @@ function origin(raw: string): string {
 	);
 }
 
+function openOrClosed(raw: string | undefined): boolean {
+	if (raw === undefined || raw === 'open') return true;
+	if (raw === 'closed') return false;
+	throw new Error(`NEW_PROFILES must be "open" or "closed", got "${raw}"`);
+}
+
 export function loadConfig(env: Env): Config {
 	return {
 		host: env.HOST ?? '127.0.0.1',
@@ -39,6 +47,7 @@ export function loadConfig(env: Env): Config {
 			.split(',')
 			.map((o) => o.trim())
 			.filter((o) => o !== '')
-			.map(origin)
+			.map(origin),
+		newProfiles: openOrClosed(env.NEW_PROFILES)
 	};
 }

@@ -2,7 +2,9 @@
 // only see requests from an allowed origin, and throw `apiError` to refuse one.
 import type { Database } from 'bun:sqlite';
 import type { Config } from './config';
+import { deviceRoutes } from './devices';
 import { apiError, errorResponse } from './errors';
+import { profileRoutes } from './profiles';
 
 export interface Deps {
 	config: Config;
@@ -20,7 +22,11 @@ export type Handler = (ctx: Context) => Response | Promise<Response>;
 /** Method, path pattern (`:name` matches one segment), handler. */
 export type Route = readonly [method: string, pattern: string, handler: Handler];
 
-const ROUTES: readonly Route[] = [['GET', '/v1/health', () => Response.json({ ok: true })]];
+const ROUTES: readonly Route[] = [
+	['GET', '/v1/health', () => Response.json({ ok: true })],
+	...profileRoutes,
+	...deviceRoutes
+];
 
 /** The pattern's parameters when `path` matches it. */
 function matchPath(pattern: string, path: string): Record<string, string> | undefined {
