@@ -110,8 +110,10 @@ delete markers (piece 6) and the admin command for a restored backup (piece 7).
 
 ## Test-suite notes
 
-- `tests/dev-smoke.test.ts` can fail on a cold CI runner (run 53203086348): Vite rebuilt its dependency bundle during
-  the first page load, and the click on a project type never left the dashboard within 5 s. Not fixed in S2.
+- ~~`tests/dev-smoke.test.ts` can fail on a cold CI runner.~~ Fixed on 2027-01-02: Vite's dependency scan missed the
+  service worker, the workers and some component imports, so it re-bundled and reloaded the page mid-test.
+- In dev mode only, `codemirror-lang-typst` logs an unhandled rejection (`__wbindgen_export_3`) when a Typst project
+  opens. The smoke tests pass with it. Not investigated; it predates S2.
 - `tests/print-layout.test.ts` failed intermittently on this branch, once per full run, a different test each time:
   - INT-11 got a "500 Internal Error" on `/`.
   - FR-035/FR-121's typography slider didn't register.
