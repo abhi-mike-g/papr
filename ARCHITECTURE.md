@@ -302,7 +302,7 @@ src/routes/      / (dashboard) and /project/[id] (dispatches mode by type); clie
 src/workers/     typst-worker (Typst compile) · latex-worker (texlyre-busytex compile)
                  · export-worker (DOM-less render + PDF)
 src/service-worker.ts  unified SW (FR-130): Workbox app-shell precache + `/papr-tex/` LaTeX resolver (DR-011), one root scope
-server/          (arrives S2) the sync server: Bun.serve + bun:sqlite, admin CLI,
+server/          the sync server: Bun.serve + bun:sqlite, admin CLI,
                  `bun test server/` (DR-013); part of this repo, not shipped to the browser
 scripts/         build-tex-core.ts (produces the bundled LaTeX core pack AND the
                  long-tail static package store, DR-011)

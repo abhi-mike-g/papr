@@ -29,7 +29,7 @@ papr is built spec-first. Two companion docs are the source of truth; this file 
 - `bun dev` — Start dev server
 - `bun run build` — Production build (static)
 - `bun run preview` — Preview production build
-- `bun run check` — Run svelte-check for type errors
+- `bun run check` — Run svelte-check for type errors, then type-check `server/` (`check:server`)
 - `bun run lint` — ESLint + Prettier check
 - `bun run test` — Vitest unit tests
 - Never bare `bun test` — that invokes Bun's built-in runner (no Vitest config: no fake-indexeddb, no jsdom, no vi.stubGlobal) and wrongly picks up the Playwright specs.
@@ -134,7 +134,7 @@ src/
 └── static/
     └── manifest.json
 
-server/                      # TOP LEVEL, not in src/ (arrives S2): the optional sync service,
+server/                      # TOP LEVEL, not in src/: the optional sync service,
                              #   Bun.serve + bun:sqlite, admin CLI (DR-013); never shipped to the browser
 ```
 

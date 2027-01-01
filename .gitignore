@@ -39,3 +39,6 @@ playwright-report/
 /static/busytex/
 /static/tex-store/
 /dist-tex-store/
+
+# Sync server data from local runs (FR-144): database and encrypted files
+/server/data/

@@ -1,7 +1,7 @@
 name: CI
 
 # The permanent fix for the local 8 GB box's constraints: the full gate runs
-# on a runner with headroom. check + lint + unit + the complete e2e suite.
+# on a runner with headroom. check + lint + unit + server + the complete e2e suite.
 on:
   push:
     branches: [main, master]
@@ -39,6 +39,10 @@ jobs:
 
       - name: Unit tests
         run: bun run test
+
+      # The sync server (FR-144) runs on Bun's own test runner: bun:sqlite needs it.
+      - name: Server tests
+        run: bun run test:server
 
       - name: Install Playwright browsers
         run: bunx playwright install --with-deps chromium
