@@ -416,6 +416,43 @@ describe('g. replies the client cannot act on', () => {
 		expect(await dirty(B)).toEqual([chapters[0].id]);
 		expect(await server.records()).toEqual(remote);
 	});
+
+	const unknown = [
+		['a new kind of restart', { restart: 'moved_to_another_server' }],
+		['an error object', { error: { code: 'quota_full' } }],
+		['nothing', undefined],
+		['a web page', '<!doctype html>']
+	] as const;
+
+	it.each(unknown)('g. pull answers with %s: a named error, nothing changed', async (_n, reply) => {
+		const { A, ch } = await book();
+		await A.documents.saveContent(ch, text('unsynced'));
+		const before = await everything(A);
+		const remote = await server.records();
+		const pull = async () => reply as unknown as PullReply;
+		await expect(sync(A, { pull })).rejects.toThrow(/sync pull/);
+		expect(await everything(A)).toEqual(before);
+		expect(await server.records()).toEqual(remote);
+	});
+
+	it.each([
+		['a new refusal', { ok: false, reason: 'quota_full' }],
+		['an error object', { error: { code: 'internal' } }],
+		['something that only looks like yes', { ok: 'maybe' }],
+		['nothing', undefined],
+		['a web page', '<!doctype html>']
+	])('g. push answers with %s: a named error, the work stays unsynced', async (_n, reply) => {
+		const { A, ch } = await book();
+		await A.documents.saveContent(ch, text('unsynced'));
+		const before = await userData(A);
+		const push = async () => reply as unknown as { ok: true };
+		await expect(sync(A, { push })).rejects.toThrow(/sync push/);
+		expect(await userData(A)).toEqual(before);
+		expect(await dirty(A)).toEqual([ch]);
+		await sync(A); // the next, healthy sync delivers it
+		const stored = (await server.records()).find((s) => s.pk === ch);
+		expect(stored?.fields.content?.value).toEqual(text('unsynced'));
+	});
 });
 
 describe('h. who may read and write', () => {

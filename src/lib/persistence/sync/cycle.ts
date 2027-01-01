@@ -70,6 +70,7 @@ export type PullReply = PullPage | { restart: Restart };
  *   delete marker gets 'cursor_expired'. When both hold, 'epoch_changed' wins.
  * - pull without an epoch is a download from the start and never restarts.
  * - Blob units (an asset's `blob`) are real Blobs before `pull` resolves.
+ * Any other reply, or a throw, ends the cycle with that error; unsynced work stays queued.
  */
 export interface SyncTransport {
 	pull(since: number, epoch?: string): Promise<PullReply>;
@@ -236,6 +237,15 @@ async function resumeDeferred(
 	await saveProgress(deferred.states);
 }
 
+const isRestart = (v: unknown): v is Restart => v === 'epoch_changed' || v === 'cursor_expired';
+
+/**
+ * A reply this version does not know (a newer server, a proxy's error page). Acting on a
+ * guess could lose data, and carrying on would hide it: stop by name, changing nothing.
+ */
+const unrecognised = (step: 'pull' | 'push', reply: unknown): Error =>
+	new Error(`sync ${step}: unrecognised reply ${String(JSON.stringify(reply)).slice(0, 200)}`);
+
 /** Never skip a page silently: its cursor would move past states never applied. */
 function checkPage(page: PullPage): void {
 	if (!Array.isArray(page.states)) throw new Error('sync pull: malformed page (no states list)');
@@ -260,8 +270,13 @@ async function pullAll(
 	// A cursor means nothing outside its epoch.
 	let since = epoch === undefined ? 0 : await getCursor();
 	for (;;) {
-		const page = await transport.pull(since, epoch);
-		if ('restart' in page) return page.restart;
+		const reply: unknown = await transport.pull(since, epoch);
+		if (!isObject(reply)) throw unrecognised('pull', reply);
+		if ('restart' in reply) {
+			if (isRestart(reply.restart)) return reply.restart;
+			throw unrecognised('pull', reply);
+		}
+		const page = reply as unknown as PullPage;
 		checkPage(page);
 		if (!deferred.resumed) await resumeDeferred(opts, totals, deferred);
 		const states: unknown[] = page.states;
@@ -314,11 +329,13 @@ async function pushAll(
 		if (batch.length === 0) continue;
 		// If this throws, the server may or may not have stored the batch.
 		const noted = await noteSent(batch);
-		const res = await transport.push(batch, baseCursor, epoch);
-		if (!res.ok) {
+		const res: unknown = await transport.push(batch, baseCursor, epoch);
+		if (isObject(res) && res.ok === false && (res.reason === 'stale' || isRestart(res.reason))) {
 			await forgetSent(noted);
 			return res.reason;
 		}
+		// Only a plain yes may clear "unsynced": anything else could mean nothing was stored.
+		if (!isObject(res) || res.ok !== true) throw unrecognised('push', res);
 		await markPushed(batch);
 		totals.pushed += batch.length;
 		pushedThisPass = true;
