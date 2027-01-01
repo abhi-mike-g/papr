@@ -88,6 +88,43 @@ const replyLost: SyncTransport['push'] = async (...args) => {
 };
 
 describe('a. the server saved a push but its reply was lost', () => {
+	it('a. typing on before the retry makes no conflict copy of your own earlier text', async () => {
+		const { A, ch } = await book();
+		const B = await device('B');
+		await sync(B);
+		await A.documents.saveContent(ch, text('first half'));
+		await expect(sync(A, { push: replyLost })).rejects.toThrow('connection lost');
+
+		await A.documents.saveContent(ch, text('first half, second half'));
+		A.db.close(); // the tab was closed and opened again meanwhile
+		await A.db.open();
+		await syncAll(A, B, A);
+
+		for (const d of [A, B]) {
+			expect(await contentOf(d, ch)).toEqual(text('first half, second half'));
+			expect(await copiesOn(d)).toEqual([]);
+			expect(await dirty(d)).toEqual([]);
+		}
+	});
+
+	it('a. the same for a document the server had never seen, over several lost replies', async () => {
+		const { A, p } = await book();
+		const doc = await A.documents.createDocument({
+			projectId: p.id,
+			title: 'New',
+			type: 'chapter',
+			content: text('1')
+		});
+		for (const t of ['2', '3', '4']) {
+			await expect(sync(A, { push: replyLost })).rejects.toThrow('connection lost');
+			await A.documents.saveContent(doc.id, text(t));
+		}
+		await syncAll(A, A);
+		expect(await contentOf(A, doc.id)).toEqual(text('4'));
+		expect(await copiesOn(A)).toEqual([]);
+		expect((await server.records()).filter((s) => s.pk === doc.id)).toHaveLength(1);
+	});
+
 	it("a. another device's edit in between is still a real conflict, and is kept", async () => {
 		const { A, ch } = await book();
 		const B = await device('B');

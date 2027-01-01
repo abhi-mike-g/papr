@@ -11,9 +11,14 @@ import {
 import { HLC_ZERO } from './hlc';
 import type { DeleteMarker, FieldValue, Hlc, SyncMetaRecord, SyncedTable } from './types';
 
-/** `contentBase` is owned by push/apply (Tasks 7/8): capture carries it over untouched. */
-function keepContentBase(old: SyncMetaRecord | undefined): Pick<SyncMetaRecord, 'contentBase'> {
-	return old?.contentBase === undefined ? {} : { contentBase: old.contentBase };
+/** What push and apply know about a document's content on the server: everyone else carries it over untouched. */
+export function keepServerView(
+	old: SyncMetaRecord | undefined
+): Pick<SyncMetaRecord, 'contentBase' | 'contentSent'> {
+	return {
+		...(old?.contentBase === undefined ? {} : { contentBase: old.contentBase }),
+		...(old?.contentSent === undefined ? {} : { contentSent: old.contentSent })
+	};
 }
 
 /** Meta for a record that is new as a whole: every unit (plus external ones) at `clock`, dirty. */
@@ -72,7 +77,7 @@ export function metaAfterPut(
 	const clocks: Record<string, Hlc> = fresh ? {} : { ...(old?.clocks ?? {}) };
 	for (const unit of changed) clocks[unit] = clock;
 	// A put always clears `deleted`: the record is live again.
-	return { table, pk, clocks, ...keepContentBase(old), dirty: 1 };
+	return { table, pk, clocks, ...keepServerView(old), dirty: 1 };
 }
 
 /**
@@ -94,7 +99,7 @@ export function metaAfterDelete(
 			last[unit] = { value, clock: Object.hasOwn(seen, unit) ? seen[unit] : HLC_ZERO };
 		deleted.last = last;
 	}
-	return { table, pk, clocks: {}, ...keepContentBase(old), deleted, dirty: 1 };
+	return { table, pk, clocks: {}, ...keepServerView(old), deleted, dirty: 1 };
 }
 
 /**

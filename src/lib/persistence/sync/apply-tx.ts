@@ -5,6 +5,7 @@
 // non-IDB promise would let the transaction auto-commit early).
 import { db } from '../db';
 import { plain } from '../snapshot.svelte';
+import { keepServerView } from './capture-meta';
 import type { Clock } from './clock';
 import { EXTERNAL_UNITS, toFieldValues } from './fields';
 import type { Hlc, SyncMetaRecord, SyncedTable } from './types';
@@ -72,7 +73,7 @@ export async function restampRecord(
 		table,
 		pk,
 		clocks,
-		...(old?.contentBase !== undefined ? { contentBase: old.contentBase } : {}),
+		...keepServerView(old),
 		dirty: 1
 	});
 }

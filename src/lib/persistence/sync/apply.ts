@@ -19,6 +19,7 @@ import {
 } from './apply-blobs';
 import { getMeta, getRow, placementOf, putRecord, type Row, type TxContext } from './apply-tx';
 import { markRemoteApply, openClock } from './capture';
+import { keepServerView } from './capture-meta';
 import { createConflictCopy, type ConflictCopyRef } from './conflict-copy';
 import { fromFieldValues, isSyncedSettingKey } from './fields';
 import { emptyFacts, refuseEmbedMarkers, runFixups, type BatchFacts } from './fixups';
@@ -101,12 +102,26 @@ function rowOf(batch: Batch, merged: RecordState, local: Row | undefined): Row |
 	};
 }
 
-/** documents: the content clock now integrated = the remote's, when it carries content. */
-function contentBaseOf(remote: RecordState, meta: SyncMetaRecord | undefined) {
+const contentClockOf = (remote: RecordState): Hlc | undefined =>
+	remote.table === 'documents' && Object.hasOwn(remote.fields, 'content')
+		? remote.fields.content.clock
+		: undefined;
+
+/**
+ * documents: the content clock now integrated = the remote's, when it carries content. That
+ * also settles any push without an answer: the server's latest state is the one that counts.
+ */
+function serverViewOf(remote: RecordState, meta: SyncMetaRecord | undefined) {
 	if (remote.table !== 'documents') return {};
-	const content = Object.hasOwn(remote.fields, 'content') ? remote.fields.content : undefined;
-	const base = content ? content.clock : meta?.contentBase;
-	return base === undefined ? {} : { contentBase: base };
+	const clock = contentClockOf(remote);
+	return clock === undefined ? keepServerView(meta) : { contentBase: clock };
+}
+
+/** The content this device last had in common with the server, as this remote state shows it. */
+function contentBaseFor(remote: RecordState, meta: SyncMetaRecord | undefined): Hlc | undefined {
+	const clock = contentClockOf(remote);
+	// Our own push coming back after its reply was lost: the local text continues from it.
+	return clock !== undefined && meta?.contentSent?.includes(clock) ? clock : meta?.contentBase;
 }
 
 function unchanged(row: Row | undefined, next: Row | undefined, meta: unknown, nextMeta: unknown) {
@@ -162,7 +177,7 @@ async function applyOne(batch: Batch, remote: RecordState): Promise<void> {
 		loser,
 		restamp
 	} = mergeStates(local, remote, {
-		contentBase: meta?.contentBase,
+		contentBase: contentBaseFor(remote, meta),
 		preferRemote: table === 'settings' && batch.opts.preferRemoteSettings === true
 	});
 	if (restamp.length > 0) {
@@ -174,7 +189,7 @@ async function applyOne(batch: Batch, remote: RecordState): Promise<void> {
 		pk,
 		clocks: Object.fromEntries(Object.entries(merged.fields).map(([u, f]) => [u, f.clock])),
 		...(merged.deleted ? { deleted: merged.deleted } : {}),
-		...contentBaseOf(remote, meta),
+		...serverViewOf(remote, meta),
 		dirty: restamp.length > 0 || !sameState(merged, remote) ? 1 : 0
 	};
 

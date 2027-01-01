@@ -142,6 +142,47 @@ export async function listDirty(limit = 200, after?: MetaKey): Promise<RecordSta
 	return states;
 }
 
+/** One document's content, sent in a push whose answer is not known yet. */
+export interface SentContent {
+	pk: string;
+	clock: Hlc;
+}
+
+/**
+ * Before a push: note the content it carries (`contentSent`), in case its reply never comes.
+ * Returns what was newly noted, for `forgetSent` when the server refuses.
+ */
+export async function noteSent(states: RecordState[]): Promise<SentContent[]> {
+	const docs = states.filter((s) => s.table === 'documents' && s.fields.content);
+	if (docs.length === 0) return [];
+	return db.transaction('rw', db.syncMeta, async () => {
+		const noted: SentContent[] = [];
+		for (const { table, pk, fields } of docs) {
+			const meta = await db.syncMeta.get([table, pk]);
+			const sent = meta?.contentSent ?? [];
+			const { clock } = fields.content;
+			if (!meta || sent.includes(clock)) continue;
+			await db.syncMeta.update([table, pk], { contentSent: [...sent, clock] });
+			noted.push({ pk, clock });
+		}
+		return noted;
+	});
+}
+
+/** The server refused the push, so it stored none of it. Earlier pushes may still be unanswered. */
+export async function forgetSent(noted: SentContent[]): Promise<void> {
+	if (noted.length === 0) return;
+	await db.transaction('rw', db.syncMeta, async () => {
+		for (const { pk, clock } of noted) {
+			const meta = await db.syncMeta.get(['documents', pk]);
+			const left = (meta?.contentSent ?? []).filter((c) => c !== clock);
+			await db.syncMeta.update(['documents', pk], {
+				contentSent: left.length > 0 ? left : undefined
+			});
+		}
+	});
+}
+
 /** Clear dirty on records unchanged since they were read; always advance documents' contentBase. */
 export async function markPushed(states: RecordState[]): Promise<void> {
 	await db.transaction('rw', db.syncMeta, async () => {
@@ -164,7 +205,10 @@ export async function markPushed(states: RecordState[]): Promise<void> {
 			const changes: Partial<SyncMetaRecord> = {};
 			if (sameState(current, pushed)) changes.dirty = 0;
 			const content = pushed.table === 'documents' ? pushed.fields.content : undefined;
-			if (content) changes.contentBase = content.clock;
+			if (content) {
+				changes.contentBase = content.clock;
+				changes.contentSent = undefined; // answered: this is the server's latest
+			}
 			if (Object.keys(changes).length) await db.syncMeta.update([meta.table, meta.pk], changes);
 		}
 	});

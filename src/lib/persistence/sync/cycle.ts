@@ -18,9 +18,11 @@ import { applyRemoteStates, type ApplyOptions, type ConflictCopyRef } from './ap
 import { parseHlc } from './hlc';
 import {
 	getCursor,
+	forgetSent,
 	getEpoch,
 	listDirty,
 	markPushed,
+	noteSent,
 	setCursor,
 	setEpoch,
 	startOver,
@@ -310,8 +312,13 @@ async function pushAll(
 			return !prev || !sameState(prev, s);
 		});
 		if (batch.length === 0) continue;
+		// If this throws, the server may or may not have stored the batch.
+		const noted = await noteSent(batch);
 		const res = await transport.push(batch, baseCursor, epoch);
-		if (!res.ok) return res.reason;
+		if (!res.ok) {
+			await forgetSent(noted);
+			return res.reason;
+		}
 		await markPushed(batch);
 		totals.pushed += batch.length;
 		pushedThisPass = true;

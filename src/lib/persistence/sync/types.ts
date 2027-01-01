@@ -39,6 +39,12 @@ export interface SyncMetaRecord {
 	clocks: Record<string, Hlc>;
 	/** documents only: the content clock this device last received from or pushed to the server. */
 	contentBase?: Hlc;
+	/**
+	 * documents only: content clocks sent in a push that got no answer, so the server may
+	 * hold any of them. When one comes back it is this device's own earlier text, which the
+	 * local text grew out of — never another device's edit.
+	 */
+	contentSent?: Hlc[];
 	deleted?: DeleteMarker;
 	dirty: 0 | 1;
 }
