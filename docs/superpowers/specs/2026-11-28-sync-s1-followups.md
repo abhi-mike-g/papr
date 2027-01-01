@@ -19,6 +19,10 @@ must handle it. Items marked **BLOCKER** must land before automatic sync runs fo
 
 ## S3: encryption and linking
 
+- **Required (owner, 2027-01-02):** the link exchange must be a PAKE, e.g. CPace or SPAKE2, so neither the server
+  nor an eavesdropper can test guesses offline. The code's first word is the mailbox address; the second word and
+  digits are the secret and never reach the server in any form.
+- **Gate (owner, 2027-01-02):** no real documents and no public deployment of the server before this cluster lands.
 - Validate decoded states before handing them to `syncCycle`:
   - Reject clocks at the maximum ms (`zzzzzzzzz-…`). `successor()` throws on them, and R18's validator accepts them.
   - Check unit shapes before `fromFieldValues`, for example `placement` must be an object with a numeric `order`.
@@ -29,6 +33,19 @@ must handle it. Items marked **BLOCKER** must land before automatic sync runs fo
 
 ## S4: engine and live views
 
+- **Gate (owner, 2027-01-02):** automatic sync stays off for users until both BLOCKERs below are fixed.
+- **Required (owner, 2027-01-02):** the full reconcile after the server's *cursor expired* reply (a device away
+  longer than the 90 days deletion markers are kept). It must never drop unsynced local work:
+  - Records never uploaded are kept and uploaded.
+  - Records edited locally but deleted elsewhere are kept as copies.
+  - Only clean records the server no longer has are removed.
+
+  Until it exists, `syncCycle` stops on that reply and changes nothing.
+- Batch pushes by bytes as well as by count. The server caps one push request, and a batch of 200 full states (long
+  chapters, drawings with embedded images) can exceed it. A single record over the cap needs its ciphertext stored
+  as a file.
+- Send deletions in their own pushes when the server reports a full disk or quota. A push is all-or-nothing, so a
+  deletion batched with an edit would be refused along with it.
 - **BLOCKER:** merge before autosave on the open diagram canvas. `saveScene` turns elements missing from the new
   scene into tombstones. A stale open-canvas autosave would therefore delete remote strokes that apply merged into
   the stored scene. The canvas must merge incoming scenes (`updateScene`) before its next autosave, which is

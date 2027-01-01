@@ -2,6 +2,9 @@
 
 **Date:** 2026-11-26 · **Status:** approved 2026-11-26 · **Proposed IDs:** DR-013, FR-140–FR-147, NFR-08, SCR-11, CMP-27–CMP-30, INT-14–INT-15
 
+**Amended 2027-01-02** by [the S2 decisions](Sync_Server_Decision.md): how link codes split into address and secret,
+what the server sees, the two "start over" replies, and full-disk behaviour. Where they differ, the amendment wins.
+
 ## 1. Intent
 
 Today a papr profile lives in one browser on one machine (IndexedDB + OPFS), and the only way to move
