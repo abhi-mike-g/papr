@@ -11,9 +11,13 @@ export default defineConfig({
 	workers: process.env.CI ? undefined : 1,
 	fullyParallel: !!process.env.CI,
 	webServer: {
-		command: 'bun run build && bun run preview',
+		// CI syncs the engine assets and builds in their own workflow steps (a cold
+		// sync is a ~504 MB download), so there this only serves the finished build.
+		command: process.env.CI ? 'bun run preview' : 'bun run build && bun run preview',
 		port: 4173,
-		reuseExistingServer: !process.env.CI
+		reuseExistingServer: !process.env.CI,
+		// 60 s is Playwright's default.
+		timeout: process.env.CI ? 120_000 : 60_000
 	},
 	use: {
 		baseURL: 'http://localhost:4173',

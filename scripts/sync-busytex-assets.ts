@@ -14,8 +14,10 @@
 // The pin tracks the spike-verified engine (texlyre-busytex 1.1.1, TeX Live
 // 2026, emscripten 5.0.4 — docs/spikes/phase0-REPORT.md). Treat updates as
 // deliberate engine upgrades, never a routine bump.
-import { existsSync, mkdirSync, statSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, renameSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 
 const PIN = 'assets-v1.1.1';
 const TARBALL_URL = `https://github.com/TeXlyre/texlyre-busytex/releases/download/${PIN}/busytex-assets.tar.gz`;
@@ -51,11 +53,17 @@ mkdirSync(vendorDir, { recursive: true });
 if (!existsSync(tarball)) {
 	console.log(`sync-busytex-assets: downloading ${TARBALL_URL} (~504 MB, one time)…`);
 	const res = await fetch(TARBALL_URL);
-	if (!res.ok) {
+	if (!res.ok || !res.body) {
 		console.error(`sync-busytex-assets: download failed (HTTP ${res.status})`);
 		process.exit(1);
 	}
-	await Bun.write(tarball, res);
+	// Stream to disk by hand: on Bun 1.3.7 `Bun.write(path, response)` spins
+	// forever when a body with a Content-Length arrives at network speed (a fast
+	// localhost server doesn't reproduce it). Rename only once complete, so an
+	// interrupted download is never mistaken for the finished tarball above.
+	const partial = `${tarball}.part`;
+	await pipeline(Readable.fromWeb(res.body), createWriteStream(partial));
+	renameSync(partial, tarball);
 	console.log(`sync-busytex-assets: saved ${tarball} (${statSync(tarball).size} bytes)`);
 }
 
