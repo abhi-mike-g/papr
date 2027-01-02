@@ -37,7 +37,7 @@ Acceptance criteria use a compact **Given / When / Then** or checklist form. The
 
 ## 1. What papr Is
 
-papr is a local-first, browser-based writing studio. It unifies what normally takes five tools — quick notes, long-form books, typeset documents (Typst/LaTeX), diagrams, and the research & planning scaffolding around serious writing — under one visual grammar. Everything stays on the user's machine; no account, no backend in the MVP.
+papr is a local-first, browser-based writing studio. It unifies what normally takes five tools — quick notes, long-form books, typeset documents (Typst/LaTeX), diagrams, and the research & planning scaffolding around serious writing — under one visual grammar. Everything stays on the user's machine; no account, and local use needs no backend. Optional encrypted device sync (DR-013), off until the user links a device, keeps one profile across their desktops.
 
 It combines:
 1. A friction-free **rich-text editor** (Google-Docs-like ease, no Markdown syntax barrier).
@@ -50,8 +50,8 @@ It combines:
 
 Commitments, not preferences. A change that violates one needs a new Decision Record.
 
-- **Local-first and client-only (MVP).** All computation happens in the browser; the network only fetches the app shell.
-- **The user owns their data, durably.** Durable storage, real files the user controls, first-class export-to-disk (§6). Surface "saved locally ✓"; never show cloud/account UI (FR-113).
+- **Local-first and client-only (MVP).** All computation happens in the browser; the network only fetches the app shell, plus the two opt-in exceptions: LaTeX package resolution (DR-011) and encrypted device sync (DR-013).
+- **The user owns their data, durably.** Durable storage, real files the user controls, first-class export-to-disk (§6). Surface "saved locally ✓"; never show account or sign-in UI (FR-113). Device sync (DR-013) is the only remote affordance, off by default.
 - **Offline by default.** A service worker caches the whole app.
 - **Progressive complexity.** Open a note and type; power features surface only when sought.
 - **One visual grammar.** Four recurring pane types (rail / side / main / inspector) and a single "select a thing → edit it on the right" pattern across every document type (NFR-05, `Design.md` §6). Writing is primary; diagrams/research/planning are chrome that dock beside or collapse away — never a forced context switch.
@@ -111,7 +111,8 @@ Each record: the decision, why, what was rejected. Revisit before diverging.
 ### DR-003 — Persistence: layered, not IndexedDB-only
 **Decision.** Dexie/IndexedDB (records) + OPFS (large blobs) + File System Access (real `.zip`), behind repositories; `navigator.storage.persist()` for durability.
 **Why.** IndexedDB alone can be evicted under storage pressure — unacceptable for a thesis. OPFS suits blobs; FSA gives users real files.
-**Rejected.** IndexedDB-only (data loss); server datastore (violates client-only).
+**Layer 4, optional: encrypted cross-device sync (DR-013).** When the user links a device, records and blobs also replicate, encrypted client-side, through papr's sync server. Layers 1–3 stay the source of truth on every device; the server holds only ciphertext.
+**Rejected.** IndexedDB-only (data loss); a server as the source of truth (violates local-first).
 
 ### DR-004 — Diagramming: the Excalidraw package, not a fork, not from scratch
 **Decision.** Depend on `@excalidraw/excalidraw`; customize via its public API (`UIOptions`, `theme`, custom menu items, scene get/set). Lazy-load. **Mirror upstream UX as closely as possible** (`Design.md` SCR-06): re-skin, don't rebuild.
@@ -151,6 +152,7 @@ Each record: the decision, why, what was rejected. Revisit before diverging.
 | **EPUB 3** | **the HTML renderer → XHTML chapters + OPF/nav, zipped** | **`jszip`** | **FR-102** |
 
 ### DR-008 — Collaboration deferred but not foreclosed  *(decided — Path A, defer)*
+**Amendment.** Single-user cross-device sync is **DR-013** and does not use Yjs. Multi-user collaboration stays deferred; content stays ProseMirror JSON, so Path B remains open.
 **Decision.** **Path A: the MVP document model stays plain ProseMirror JSON.** The Phase 0 Yjs spike (see `docs/spikes/phase0-REPORT.md`) verified the ergonomics (sync, scoped undo, y-indexeddb persistence, `getJSON()` intact) and — decisively — that later adoption is cheap: an editor-side extension swap plus a mechanical one-time storage migration (`prosemirrorJSONToYDoc`, run through the repository layer). Adopting now would overturn the §5 data contract and add ~85 KB gz to the core editor path for zero single-user benefit. If pursued post-MVP: Yjs + `y-prosemirror` + `y-indexeddb`, server = Hocuspocus (runs on Bun).
 **Guardrails (keep Path B cheap).** All content reads/writes stay behind `document-repo`; no features are built against ProseMirror history internals beyond standard undo/redo commands; document identity holds: one `documents` row = one future `Y.Doc` boundary.
 
@@ -169,7 +171,7 @@ Each record: the decision, why, what was rejected. Revisit before diverging.
 **Cache tiers recorded.** The bundled core preload is cached engine-internally in emscripten's `EM_PRELOAD_CACHE` (IndexedDB) — accepted as-is; OPFS `texCache` is the tier for *fetched long-tail* files only (see §5).
 **Licensing (decided).** papr is licensed **AGPL-3.0-or-later** — single license, no dual licensing, no CLA (contributions accepted under AGPL-3.0-or-later; inbound = outbound). `texlyre-busytex` (AGPL-3.0-or-later) is used **as-is**: AGPL + AGPL is fully compatible. There is no license launch gate and no MIT-upstream rebuild.
 **Why.** Cost is asymmetric in the user's favor: the common case is offline and fast; the long tail still resolves online and is paid once. Pre-bundling taxes every user; pure on-demand taxes every document.
-**Honest asterisk.** papr itself stays backendless; the LaTeX *long tail* depends on some package server (Typst is unaffected and fully local). The UI must show the one networked moment ("Fetching `tikz`… (needs network)") and never misrepresent the local-first promise — *documents* are always fully local; only *package resolution* may touch the network.
+**Honest asterisk.** local use stays backendless; the LaTeX *long tail* depends on some package server (Typst is unaffected and fully local). The UI must show the one networked moment ("Fetching `tikz`… (needs network)") and never misrepresent the local-first promise — *documents* are always fully local; only *package resolution* may touch the network.
 **Caveats recorded.** Default to XeTeX (UTF-8/OpenType); the wasm XeTeX may lack the full ICU dataset, so non-English linebreaking can differ; offer PdfTeX as a lighter English-first path. papr's default LaTeX template includes `\usepackage{lmodern}` + `\usepackage[T1]{fontenc}` — wasm has no `mktexpk`, so pdfTeX's default CM bitmap-font fallback fails without them (XeTeX unaffected; spike-verified). First-use download is ~123 MB uncompressed (serve compressed); the progress UX is mandatory (SCR-05).
 **Rejected.** Pre-bundle-everything-common (download weight, no long tail); pure on-demand (every document needs network).
 
@@ -198,6 +200,20 @@ Each record: the decision, why, what was rejected. Revisit before diverging.
 **One source for type scale.** Every document surface — editor, page column, exact preview, `/print` export — resolves document type (size, line height, family, heading ladder) from the **same tokens** through one shared module, so the divergence above cannot recur silently. A unit test pins the module's standalone fallbacks to the shipped typography defaults.
 **Rejected.** Mounting ProseMirror inside paged.js output (the contradiction above). Re-running paged.js on every keystroke (seconds per pass on a long document; NFR-06). Keeping Print Layout read-only (that was the defect, not a design).
 
+### DR-013 — Cross-device sync: encrypted record sync through papr's own server  *(decided)*
+**Context.** A profile lives in one browser (IndexedDB + OPFS); the only way to move work is a `.zip` backup, and importing one always creates a **new** project with fresh ids (`remapArchive`), so moving back and forth forks the work. The owner wants users to work on one profile across all their desktop machines from launch day, with no install, no account and no server setup, using only free and open-source software. Desktop browsers only (Chrome, Edge, Firefox, Safari); the target is one writer switching machines, not live co-editing.
+**Decision.** **Encrypted record sync through a small papr sync server (Bun + SQLite), devices joined by a short link code.** Off until the user links a device; a one-device user never touches the server (NFR-07).
+- **Change tracking (FR-140).** Capture at the Dexie layer (DBCore middleware on the synced tables), so no write path can bypass it, including import and cascading deletes. Per-field hybrid logical clocks (wall time + counter + device id) are stamped always, with sync off or on, so a device that returns to a profile merges instead of reverting others. `syncState` and `syncMeta` are the two new tables (§5); there is no outbox.
+- **Merge (FR-141).** Per-field, newest clock wins; snapshots immutable; diagram scenes merge element by element; concurrent content edits keep the loser as one visible `(conflict copy)` beside the original in every project type; delete loses to an edit it had not seen; tree cycles are dropped; a blob is in OPFS before its record appears.
+- **Crypto (FR-142).** A 128-bit root secret shown as a 12-word recovery phrase; HKDF derives the profile id, a recovery auth value, an AES-256-GCM key and an HMAC key for opaque record keys. The server sees only ciphertext, sizes, timestamps and the routing facts listed in NFR-08.
+- **Linking (FR-143).** A single-use 10-minute link code run through a password-authenticated key exchange (PAKE, e.g. CPace or SPAKE2) relayed by the server, so neither the server nor an eavesdropper can test guesses offline. The code's **first word is a public address** the server issues to find the mailbox; the **second word and the two digits are the secret** and never reach the server in any form, hashed or not. That leaves one online guess in about 205,000 per code.
+- **Server (FR-144).** Bun.serve + `bun:sqlite`, per-device bearer tokens, latest-ciphertext-per-record compaction, 500 MB per-profile quota, a server-wide disk limit that refuses new profiles with "server full", profiles that never expire, a 100 MB per-blob cap, deletion markers kept 90 days. It runs on **one small VPS**: SQLite and local files, so no serverless host. There are no accounts; access is by device token, link code or recovery phrase, and one setting closes the server to new profiles (private self-hosters, and an emergency brake). Self-hosters run the same server and change the endpoint in settings.
+- **Two different "start over" replies (FR-144, FR-145).** *Epoch changed*: the server's history was reset (wiped, or restored from a backup), so the device re-uploads everything and downloads from the start. *Cursor expired*: the server is fine, but the device was away longer than deletion markers are kept, so it must reconcile against a full download. They are never interchangeable: treating a reset server as the second could delete local data, and treating an expired cursor as the first would bring deleted records back.
+- **Engine (FR-145) and views (FR-146).** One syncing tab per device (Web Locks); push ~2 s after the last change, pull on start/focus/online/every 60 s; named errors, never silent. Remote changes reach open views, the open editor and the open canvas without overwriting unseen work.
+**Why.** It is the only option that delivers "open the URL and it works" on every desktop browser from day one. Encrypting on the client keeps the operator unable to read anything. Capturing in Dexie keeps the persistence boundary (FR-110) the single choke point.
+**Rejected.** *Sync folder via File System Access + Syncthing:* every user must install and pair a tool, and folder access is Chrome/Edge only (may return post-MVP as a power-user mode). *Yjs + Hocuspocus:* the server must see plaintext to merge and compact, it migrates the content model, covers neither records nor binaries, and is built for live co-editing, a non-goal. *Dexie Cloud:* proprietary server. *Google Drive / Dropbox:* proprietary, needs a provider sign-in. *remoteStorage / Solid:* each user must first get a storage-provider account. *WebRTC device-to-device:* both machines must be online together and a signalling server is still needed.
+**Honest asterisk.** The sync server is a papr-operated service, but strictly additive: documents are always local, local use never requires it, and the networked moment is visible (CMP-27, CMP-28). Losing every device and the recovery phrase makes the synced copy unrecoverable; the UI says so plainly. Revoking a lost device's ability to decrypt data it already holds (key rotation), live co-editing, mobile, and syncing caches (`texCache`, engine preload, fonts) are out of scope.
+
 ---
 
 ## 5. Data Model & Data Contracts
@@ -216,6 +232,8 @@ snapshots  (id, documentId, content, createdAt, label)
 folders    (id, name, order)
 texCache   (path, tlVersion, size, fetchedAt, origin['bundle'|'fetch'])  // blob → OPFS; APP-GLOBAL
 settings   (key, value)
+syncState  (key, value)          // DEVICE-LOCAL, never synced: deviceId, hlc, cursor, deferred (+ later clusters' keys)
+syncMeta   ([table+pk], dirty)   // per-record field clocks, content base, delete marker, dirty flag
 ```
 
 Rules:
@@ -229,6 +247,7 @@ Rules:
 - `diagrams.ownerRef` = a standalone diagram project id **or** an `excalidrawEmbed` node id inside a document.
 - `texCache` is **app-global** (shared across all LaTeX projects), keyed by `path` + `tlVersion`; blobs live in OPFS under `texlive/<tlVersion>/<path>` (DR-011). Not per-project — distinct from `assets`. It holds **fetched long-tail files only**; the engine's *bundled core* preload is cached engine-internally in emscripten's `EM_PRELOAD_CACHE` (IndexedDB) — the accepted exception to the OPFS-blobs rule (DR-011).
 - Large binaries (scenes, PDFs, images, thumbnails, TeX packages) live in **OPFS**; records hold only keys.
+- **Sync bookkeeping (DR-013, FR-140).** `syncState` is device-local key/value and is never synced or exported: `deviceId`, `hlc` (the last hybrid logical clock issued), `cursor` (the last pulled server cursor), `epoch` (an opaque server string naming the history that cursor belongs to) and `deferred` (pulled states that could not apply yet, e.g. an asset whose blob has not arrived; re-applied at the start of every cycle, and never holding the cursor back); later clusters add the enabled flag, profile id, device name and token, root secret and endpoint. `syncMeta` is keyed `[table+pk]` and holds, per record: per-field clocks; `contentBase`, the content clock this device last received from or pushed to the server (conflict detection compares against it); `contentSent`, the content clocks sent in a push that got no answer, so that this device's own text coming back is never taken for another device's edit; a delete marker carrying the clocks it saw (projects also keep their last fields); and `dirty`. **There is no outbox:** pending pushes are the `syncMeta` rows with `dirty = 1`. Synced tables: `projects`, `documents`, `snapshots`, `folders`, `settings`, `diagrams`, `assets`. **Settings sync by denylist:** every key syncs except the device-local `latex.storeEndpoint` and `panes:*`. `texCache`, `syncState` and `syncMeta` are never tracked. Records that predate the v2 upgrade are backfilled with clock 0 (oldest). A later Dexie `.upgrade()` that changes synced rows must stamp their `syncMeta` itself: capture skips `versionchange` transactions.
 - Schema evolution: TipTap Migrations API (content) + Dexie versioned migrations (records).
 
 Per-capability data contracts (what reads/writes which tables) are summarized in the traceability matrix (§13).
@@ -244,6 +263,7 @@ All storage flows through `src/lib/persistence/`. **No other code touches Dexie/
 - `persist.ts` — `navigator.storage.persist()` + durability status for the UI.
 - `*-repo.ts` — `project-repo`, `document-repo`, `snapshot-repo`, `asset-repo`, `diagram-repo`, `folder-repo`, `tex-cache-repo` (app-global LaTeX package cache, DR-011).
 - `export.ts` — orchestrates exports, delegating heavy work to `export-worker`.
+- `sync/` — change capture (Dexie DBCore middleware), merge, remote-apply and the clock cycle (DR-013, FR-140/141). The only sync code that touches Dexie/OPFS; the engine, crypto and UI in `lib/sync/` call it.
 
 Rule of thumb: structured + frequently-mutated → Dexie; large + binary → OPFS; user backup/portability → FSA `.zip`.
 
@@ -272,13 +292,18 @@ src/lib/
   snapshots/     Take/list/diff/timeline/revert
   research/      Source binder + PDF/web/image viewer pane
   dashboard/     Project grid, folders, tags, search, +New chooser
-  persistence/   Dexie + OPFS + FSA + persist, behind repositories (§6)
+  persistence/   Dexie + OPFS + FSA + persist, behind repositories (§6);
+                 sync/ = capture, merge, apply, cycle (DR-013)
+  sync/          (arrives S3–S5) lazy sync engine, crypto, PAKE linking, CMP-27–30
+                 wiring (DR-013); never touches Dexie/OPFS directly
   settings/      Nav + form + search + live preview; theme/keybindings/prefs
   shared/        Types (branded IDs), utils, constants, design tokens
 src/routes/      / (dashboard) and /project/[id] (dispatches mode by type); client-only
 src/workers/     typst-worker (Typst compile) · latex-worker (texlyre-busytex compile)
                  · export-worker (DOM-less render + PDF)
 src/service-worker.ts  unified SW (FR-130): Workbox app-shell precache + `/papr-tex/` LaTeX resolver (DR-011), one root scope
+server/          the sync server: Bun.serve + bun:sqlite, admin CLI,
+                 `bun test server/` (DR-013); part of this repo, not shipped to the browser
 scripts/         build-tex-core.ts (produces the bundled LaTeX core pack AND the
                  long-tail static package store, DR-011)
 ```
@@ -359,7 +384,7 @@ Each FR: a testable statement + acceptance criteria (AC). Screens/modules are in
 - **FR-042 Embedded draw-alongside.** Insert → diagram opens a pane beside the document. (INT-06)
 - **FR-043 Dock ⇄ float.** ⧉ pops the pane into a floating window resizable in both dimensions; ⇥ snaps it back. Toolbar + inspector work in both and adapt to space. *AC:* state toggles both ways; canvas content preserved across the switch. (INT-06)
 - **FR-044 Embed node.** Inserting places an `excalidrawEmbed` node rendering an inline SVG thumbnail; double-click re-opens the editor. *AC:* thumbnail updates on edit; node round-trips.
-- **FR-045 Scene persistence.** Scenes persist to OPFS via `diagram-repo`; a `diagrams` record holds `sceneRef` + `thumbnail`. *AC:* scene reloads byte-faithfully.
+- **FR-045 Scene persistence.** Scenes persist to OPFS via `diagram-repo`; a `diagrams` record holds `sceneRef` + `thumbnail`. The stored scene keeps a **minimal tombstone** `{id, type, isDeleted: true, version, versionNonce, updated}` for each deleted element, so a merge can tell a deletion from an element it has not seen (FR-141). A tombstone holds no deleted content. Every reader of a stored scene (canvas load, standalone export) skips `isDeleted` elements: Excalidraw's `restore()` throws on minimal freedraw/line/arrow tombstones. *AC:* scene reloads byte-faithfully; a deleted element reloads as absent, and its text and points are not in the stored file.
 
 ### F — Typesetting: Typst & LaTeX (SCR-05)
 - **FR-050 Typeset project.** Multi-file tree · source editor · live preview, for both engines behind one `CompilerEngine` (DR-005). *AC:* Typst fonts are bundled/self-hosted (OPFS, the data model's "Typst font assets") and **never fetched from a CDN at runtime** — typst.ts's default CDN font loading is disabled (spike finding: it fetches ~3.7 MB of fonts at init; local-first requires self-hosting).
@@ -407,7 +432,7 @@ Each FR: a testable statement + acceptance criteria (AC). Screens/modules are in
 - **FR-110 Repository-only storage.** All reads/writes go through `persistence/` repositories. *AC:* no `Dexie`/OPFS/FSA call exists outside `persistence/` (lint/grep check).
 - **FR-111 Durable storage.** Request `navigator.storage.persist()`; show durability state in the status bar + settings. *AC:* status reflects the actual `persisted` result.
 - **FR-112 Project import/export.** `.zip` export/import via FSA with a download fallback. (FR-101)
-- **FR-113 Local-first reassurance.** Show "saved locally ✓"; no cloud/account UI in the MVP — local single-user use never requires any server (NFR-07). *AC:* no sign-in/cloud affordance exists in the MVP.
+- **FR-113 Local-first reassurance.** "saved locally ✓" stays. There are no email/password/identity-provider accounts, ever; device sync (DR-013), off by default, is the only remote affordance. Local single-user use never requires any server (NFR-07). *AC:* no sign-in or account UI exists, and nothing networked happens for sync until the user turns it on or links a device.
 
 ### M — Settings & Theming (SCR-09)
 - **FR-120 Settings shell.** Nav + form spine, a global search across all sections, and a live preview that appears **only when a setting changes**. *AC:* search finds settings across sections; changing theme/accent/font-size/line-height/width updates a live sample before commit.
@@ -416,6 +441,16 @@ Each FR: a testable statement + acceptance criteria (AC). Screens/modules are in
 
 ### N — PWA / Offline
 - **FR-130 Installable & offline.** Installable PWA; the full app is cached and behaves identically offline. *AC:* after first load, the app boots and all local data is available with the network disabled.
+
+### O — Cross-device sync (DR-013)
+- **FR-140 Change tracking.** Every write to a synced table, through any path, is captured at the Dexie layer. *AC:* every write that changes a unit, through repositories, `export.ts` import, cascading deletes or `clear()`, stamps the changed units' HLC clocks in `syncMeta` and sets `dirty = 1`, whether sync is on or off; a delete leaves a marker carrying the clocks it saw (a deleted project also keeps its last fields); `texCache`, device-local settings (`latex.storeEndpoint`, `panes:*`), `syncState` and `syncMeta` are never tracked; writes applied from remote are not re-tracked; the v2 upgrade backfills existing records with clock 0; clocks stay monotonic across tabs and reloads.
+- **FR-141 Merge and conflict copies.** Devices converge and nothing a user typed is silently lost. *AC:* two devices exchanging states converge in any delivery order; fields edited on different devices both survive and the same field resolves to the newer clock; concurrent content edits produce exactly one `(conflict copy)` beside the original (a book sibling document, a typeset sibling file never made the entry file, or a note project in the same folder with the same tags), its name unique among its siblings (`(conflict copy 2)`, `(conflict copy 3)`, …, so typeset files never shadow each other), created by the device that applies the losing side (a copy's ids — its document, and for a note its project too — derive deterministically from the original document id and the losing clock, the one exception to `crypto.randomUUID()` ids, so devices that each apply the same losing side create the same copy and it merges); drawings merge element-wise (higher `version`, ties by `versionNonce`, deleted elements kept, `files` unioned) with no copy; a delete loses to an edit it had not seen, restoring its project if needed; children of a deleted binder parent move to the root; a move that would create a cycle is dropped; a linking device adopts the profile's settings, then settings merge per key; a record's blob is in OPFS before the record appears.
+- **FR-142 Encryption and recovery phrase.** Everything the server holds is ciphertext. *AC:* a 128-bit root secret is shown once as a 12-word phrase (checksummed wordlist, typos caught) that the user must confirm saving, with the plain warning that losing every device and the phrase makes the synced copy unrecoverable; HKDF derives the profile id, recovery auth, an AES-256-GCM key and an HMAC key for opaque record keys; each record change and blob is encrypted with a random 96-bit nonce and the record key as associated data, so a swapped record or tampered ciphertext is rejected; the recovery phrase restores the profile on a new machine; crypto and PAKE load only when sync is on or its dialog opens (NFR-01).
+- **FR-143 Device linking.** A new device joins with a short code. *AC:* the first device shows a link code (two words + two digits) that is single-use and valid 10 minutes; the first word is the public mailbox address, and the second word and digits are the secret; the exchange must be a **PAKE** (e.g. CPace or SPAKE2), so a wrong guess burns the code and neither the server nor an eavesdropper can test guesses offline; entry tolerates case, spaces and dashes; a joining device downloads the profile with progress and its pre-existing projects are kept and merged in, never discarded; an expired, used or wrong code gives a named error.
+- **FR-144 Sync server.** An open-source server holds the encrypted profile. *AC:* Bun.serve + `bun:sqlite`, versioned `/v1`, per-device bearer tokens stored as SHA-256; no accounts, and a setting closes the server to new profiles with a named response while existing profiles keep working; push assigns a per-profile monotonic `seq`, pull returns changes since a cursor; a reset or restored server and a cursor older than the retained deletion markers give two **different** named replies (*epoch changed*, *cursor expired*), and neither stores nor returns records; the server keeps only the latest ciphertext per record key, deletion markers 90 days and collects unreferenced blobs after a grace period; per-profile quota defaults to 500 MB; a server-wide disk limit refuses new profiles with a named "server full" response while existing profiles keep syncing within quota; below a free-space floor, pushes that add data stop with a named error; **when the server is full or a profile is over quota, deletions, pulls and profile deletion still work**; profiles never expire; blobs are capped at 100 MB each; per-IP rate limits cover profile creation, link attempts and mailbox lookups; the link relay carries every message round of the PAKE, closes a mailbox after one failed attempt, and never issues an address word that is already in use; removing a device revokes its token but keeps its local copy; `bun server/admin.ts` reports disk use against the limit, lists profiles by size, deletes one, and marks the server as restored from a backup (every profile gets a new epoch); covered by `bun test server/`.
+- **FR-145 Sync engine and offline queue.** Changes flow without the user acting. *AC:* one syncing tab per device (Web Locks) with other tabs informed over BroadcastChannel; push ~2 s after the last change, pull on start, focus, `online` and every 60 s while visible, exponential backoff on errors; offline edits queue as `dirty` rows and send on reconnect; first upload and first download show byte and item progress; sync requests are never cached by the service worker; **a device away longer than deletion markers are kept (*cursor expired*) reconciles against a full download without dropping unsynced local work:** records never uploaded are kept and uploaded, and records edited locally but deleted elsewhere are kept as copies; until that reconcile exists (S4), the client stops on that reply and changes nothing; every failure is a named error, never silent (offline, server unreachable, quota full with "changes stay on this device", server full, server closed to new profiles, away too long, profile deleted elsewhere, device removed, code wrong or expired).
+- **FR-146 Views react to remote changes.** Remote data never silently overwrites open work. *AC:* a remote-apply change event (table + ids, relayed to other tabs) refreshes the dashboard lists and an open workspace's binder and corkboard; the open editor, and the typeset source editor, takes incoming content in place when it has no unsaved edits, and otherwise keeps the local edit and saves the incoming content as a conflict copy; the open diagram canvas merges the incoming scene element-wise and applies it through `updateScene`, so the next autosave never writes a stale scene; a notice names the device and opens the copy (INT-15); conflict detection compares each field against the clock it last synced at (`contentBase`), not only "never pushed", and repeated conflicts on one document do not pile up duplicate copies.
+- **FR-147 Sync UI.** The whole flow is usable and honest. *AC:* the dashboard header carries the Sync button (CMP-27) from launch; the Sync dialog (SCR-11) walks off, recovery phrase, uploading/downloading, link code, code entry, recovery-phrase entry, done and every named error; the status bar shows `synced ✓` / `n changes waiting` / `offline — saved locally` / `sync error` (CMP-28); Settings → Sync (CMP-29) lists devices (rename, last seen, this-device marker, remove), the server endpoint, usage against quota, show recovery phrase, **Stop syncing on this device** (keeps local data) and **Delete synced data from server** (confirmation; local copies kept); copy states that documents stay on the device and, if sync is on, travel encrypted to the user's other devices.
 
 ---
 
@@ -427,13 +462,14 @@ Each FR: a testable statement + acceptance criteria (AC). Screens/modules are in
 - **NFR-04 Accessibility baseline.** Keyboard-navigable, visible focus, AA contrast (see `Design.md` §A11y).
 - **NFR-05 One visual grammar.** Four pane types + select→inspect pattern across all modes (`Design.md` §6).
 - **NFR-06 Editor performance.** Responsive on large documents; defer viewport virtualization until measured.
-- **NFR-07 No papr-operated backend for the MVP (forward-compatible).** The MVP ships and runs with no papr-operated backend. The local-first, single-user experience must never require any server. Optional additive services exist or are planned: the **static LaTeX package store** (DR-011) and, post-MVP, **collaboration sync** (DR-008 / Hocuspocus). None of these may ever become a dependency of local single-user use. *AC:* with the LaTeX engine unused, the app makes no non-asset network requests; LaTeX core documents compile without contacting the package store after the first-use bundle download.
+- **NFR-07 Local use never requires a server (forward-compatible).** The local-first, single-user experience must never require any server. Optional additive services: the **static LaTeX package store** (DR-011), the **encrypted cross-device sync server** (DR-013, off until the user links a device) and, post-MVP, **collaboration sync** (DR-008 / Hocuspocus). None of these may ever become a dependency of local single-user use. *AC:* with sync off and the LaTeX engine unused, the app makes no non-asset network requests; LaTeX core documents compile without contacting the package store after the first-use bundle download; with sync on, sync requests go only to the configured sync endpoint (LaTeX package fetches remain as above).
+- **NFR-08 Sync confidentiality.** The sync server stores and sees only ciphertext (DR-013), plus the facts it needs to run: the profile id, opaque record keys, ciphertext sizes, timestamps, device count, client IPs at the transport layer, **which records are deletions** (to expire their markers) and **which stored files a record uses** (to collect unused ones). Never names, titles, content, file names or record types. *AC:* after a sync session, the server's SQLite file and blob directory contain none of the test's known titles, content strings or file names.
 
 ---
 
 ## 11. Conventions (human summary; agent rules live in `CLAUDE.md`)
 
-Svelte 5 runes; `{#snippet}` over `<slot>`; TypeScript strict, no `any`, branded IDs; small components (split past ~200 lines); all persistence via repositories; `crypto.randomUUID()` for IDs; English-only (no i18n at MVP); **bun** + Vite; Vitest + Playwright (+ `fake-indexeddb`); commits imperative < 72 chars **citing IDs**; branches `feat/…`, `fix/…`, `refactor/…`.
+Svelte 5 runes; `{#snippet}` over `<slot>`; TypeScript strict, no `any`, branded IDs; small components (split past ~200 lines); all persistence via repositories; `crypto.randomUUID()` for IDs (except sync conflict copies, FR-141); English-only (no i18n at MVP); **bun** + Vite; Vitest + Playwright (+ `fake-indexeddb`); commits imperative < 72 chars **citing IDs**; branches `feat/…`, `fix/…`, `refactor/…`.
 
 ---
 
@@ -443,6 +479,7 @@ Svelte 5 runes; `{#snippet}` over `<slot>`; TypeScript strict, no `any`, branded
 - **Container formats (FR-102):** assert **structure, not rendering** — ZIP entry order and storage method, required parts present, XML/XHTML well-formedness (parsed, not regex-matched), spine/TOC order against binder order, and escaping. Rendering fidelity is a reader's job; a structural failure is ours.
 - **Component (`@testing-library/svelte`):** the component states enumerated in `Design.md` (default/hover/active/disabled/loading/empty/error).
 - **E2E (Playwright):** each user-visible FR as a flow — e.g. FR-001 create→route, FR-024 reorder→reload, FR-074 cross-lens consistency, FR-082 revert, FR-101 export round-trip.
+- **Sync server (`bun test server/`, script `test:server`):** `server/` runs on Bun's own test runner, because `bun:sqlite` needs the Bun runtime. The real client cycle also runs against the real server from Vitest.
 - **Rule:** an FR is not Done until its acceptance criteria are covered by at least one automated test.
 
 ---
@@ -465,6 +502,14 @@ Capability → FRs → primary Screen(s) → owning Module(s).
 | Research | FR-090–092 | SCR-07 | `research/`, `persistence/` |
 | Export | FR-100–102 | (all editors) | `editor/export`, `persistence/export`, `workers/export-worker` |
 | Persistence/durability | FR-110–113 | status bar (all) | `persistence/` |
+| Sync: change tracking | FR-140 | — | `persistence/sync/`, `persistence/db.ts` |
+| Sync: merge + conflict copies | FR-141 | SCR-03, SCR-04, SCR-05 (copies appear here) | `persistence/sync/`, repos |
+| Sync: encryption + recovery phrase | FR-142 | SCR-11 | `lib/sync/crypto/` |
+| Sync: device linking | FR-143 | SCR-11 | `lib/sync/`, `server/` |
+| Sync: server | FR-144 | — | `server/` |
+| Sync: engine + offline queue | FR-145 | status bar (all) | `lib/sync/`, `persistence/sync/` |
+| Sync: views react to remote changes | FR-146 | SCR-01, SCR-03, SCR-04, SCR-05, SCR-06 | `lib/sync/`, `dashboard/`, `editor/`, `typeset/`, `diagram/` |
+| Sync: UI | FR-147 | SCR-11, SCR-01, SCR-09 | `lib/sync/`, `dashboard/`, `settings/` |
 | Settings & theming | FR-120–122 | SCR-09 | `settings/`, `shared/`, `fonts/` |
 | PWA/offline | FR-130 | — | app shell, `vite-plugin-pwa` |
 
@@ -483,6 +528,16 @@ Capability → FRs → primary Screen(s) → owning Module(s).
 **Phase 8 — Research & export:** FR-090–092; FR-100/101/112.
 **Phase 9 — Settings, PWA, polish:** FR-120/122; FR-130; FR-113; NFR pass (a11y, perf, lazy-load audit, NFR-07 network audit).
 
+**Pre-launch — cross-device sync (DR-013), one cluster per line:**
+**S0 — Spec:** this rewrite of `ARCHITECTURE.md`, `Design.md`, `CLAUDE.md`.
+**S1 — Change tracking + merge:** FR-140/141 — Dexie v2, capture middleware, clocks, markers, remote-apply, conflict copies; fully local, tested with two in-memory DBs.
+**Gates for the whole sequence:** no real documents and no public deployment of the sync server before S3's encryption exists; automatic sync stays off for users until both S4 blockers are fixed.
+**S2 — Sync server:** FR-144 — `server/` with all endpoints, quotas, retention, admin CLI, tests; CI runs `test:server`; the client cycle handles *epoch changed* and stops on *cursor expired*.
+**S3 — Crypto + linking:** FR-142/143 — key derivation, recovery phrase, record/blob encryption, PAKE linking (CPace or SPAKE2), tested against the real server.
+**S4 — Engine + live views:** FR-145/146 — scheduler, Web Locks, initial upload/download, blobs, offline queue, error states, remote-change events into dashboard / workspace / open editor. **Required:** the full reconcile after *cursor expired*, which never drops unsynced local work (FR-145). **Blockers carried from S1** (both must land before sync runs for users; details in `docs/superpowers/specs/2026-11-28-sync-s1-followups.md`): the open diagram canvas merges incoming scenes before its next autosave (FR-146); image bytes referenced only by tombstones are dropped, never carried back by the scene `files` union.
+**S5 — UI:** FR-147 — CMP-27–30, SCR-11, SCR-09 Sync section, status bar, copy changes, e2e flows.
+**S6 — Ship:** `Deploy.md` (VPS + Caddy + systemd + SQLite/blob backups); **required:** a health check on `/v1/health` that restarts the server when it does not come up or stops answering (a running process is not proof: it can hang before it listens); provider and monthly cost ceiling, NFR-07/08 audits.
+
 *Post-MVP, one cluster per line:*
 **Interchange export:** FR-102 (ODT, RTF, EPUB) — extends the Phase 8 pipeline; no new dependency.
 **Print Layout:** FR-035 (project page setup + paginated view) — refactors the print route onto a shared pipeline; no new dependency.
@@ -495,11 +550,11 @@ Capability → FRs → primary Screen(s) → owning Module(s).
 
 ## 15. Scope & Roadmap
 
-**In scope (MVP):** everything in §9 FRs and §10 NFRs — including **both Typst and LaTeX** typesetting engines, user-selectable, with the hybrid LaTeX package strategy (DR-009, DR-011).
-**Out of scope (MVP):** accounts/auth, real-time collaboration, cloud sync, comments/mentions, notifications, org workspaces (DR-008).
+**In scope (MVP):** everything in §9 FRs and §10 NFRs — including **both Typst and LaTeX** typesetting engines, user-selectable, with the hybrid LaTeX package strategy (DR-009, DR-011), and **cross-device sync** (DR-013, FR-140–147): encrypted, off until a device is linked.
+**Out of scope (MVP):** accounts/auth, real-time collaboration, comments/mentions, notifications, org workspaces (DR-008).
 **Shipped post-MVP:** FR-102 interchange export (ODT, RTF, EPUB) — same worker pipeline, no new dependency (DR-007 table). FR-035 Print Layout — writing on a real page: an editable CSS page simulation over the live editor, with paged.js kept as the exact "Preview export" (DR-012) and one shared page-setup resolver plus one shared type scale, so what is written, previewed and printed cannot drift.
 **Licensing:** papr is **AGPL-3.0-or-later** — single license, no dual licensing, no CLA (inbound = outbound). The engine dependency `texlyre-busytex` (AGPL-3.0-or-later) is used as-is (DR-011).
-**Watch-items:** LaTeX engine integration risk (if it threatens launch, fall back to a disabled chip per DR-009 — a generic schedule escape hatch only); first-use LaTeX download size + operating the papr-published package store (DR-011, NFR-07); typst.ts cadence vs upstream (DR-005); large-document performance (NFR-06); codemirror-lang-typst 0.4.0 incremental-reparse wasm panic — papr wraps it with a full-reparse guard (`typst-resilient.ts`); drop the wrapper only when an upstream fix ships and is verified against rapid-edit sequences; full tex store build + publication deferred to release prep — dev and e2e use the local fixture (`make-tex-store-fixture.ts`), the builder (`build-tex-core.ts`) is implemented and unit-tested, and the default endpoint flips to the published store at release (FR-057).
+**Watch-items:** LaTeX engine integration risk (if it threatens launch, fall back to a disabled chip per DR-009 — a generic schedule escape hatch only); first-use LaTeX download size + operating the papr-published package store (DR-011, NFR-07); operating the sync server (DR-013: disk limit, backups, abuse limits); typst.ts cadence vs upstream (DR-005); large-document performance (NFR-06); codemirror-lang-typst 0.4.0 incremental-reparse wasm panic — papr wraps it with a full-reparse guard (`typst-resilient.ts`); drop the wrapper only when an upstream fix ships and is verified against rapid-edit sequences; full tex store build + publication deferred to release prep — dev and e2e use the local fixture (`make-tex-store-fixture.ts`), the builder (`build-tex-core.ts`) is implemented and unit-tested, and the default endpoint flips to the published store at release (FR-057).
 **Resolved debt:** PM-keyboard deletion of an `excalidrawEmbed` orphaned its `diagrams` record (a NodeView cannot distinguish delete from unmount). Fixed in Phase 9 by `persistence/diagram-gc.ts` — a global sweep run on project open and before export: a diagram whose `ownerRef` is neither a project id nor an embed id present in ANY document, and older than a 5-min grace (`updatedAt`), is collected (undo-safe). Global (not per-project) because embed ids are unique and diagrams carry no `projectId`, so "unreferenced anywhere" is the only safe orphan test. The embed's **Remove** button takes the same path — it deletes the node only and never the scene — so undo (which re-inserts the same `embedId`) finds the drawing again.
 
 ---

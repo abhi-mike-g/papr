@@ -6,7 +6,7 @@ import { saveFileToDisk } from '$lib/persistence/fsa';
 import type { ProjectRecord } from '$lib/shared/types';
 
 interface SceneJson {
-	elements?: unknown[];
+	elements?: { isDeleted?: boolean }[];
 	appState?: Record<string, unknown>;
 	files?: Record<string, unknown>;
 }
@@ -20,7 +20,9 @@ export async function exportSceneAs(
 	const scene = JSON.parse(await sceneBlob.text()) as SceneJson;
 	const excalidraw = await import('@excalidraw/excalidraw');
 	const payload = {
-		elements: (scene.elements ?? []) as never[],
+		// The stored scene keeps sync's deletion tombstones (diagram-repo saveScene,
+		// FR-141); Excalidraw sizes the export over every element it is given.
+		elements: (scene.elements ?? []).filter((e) => e.isDeleted !== true) as never[],
 		appState: { ...(scene.appState ?? {}), exportBackground: true } as never,
 		files: (scene.files ?? null) as never
 	};

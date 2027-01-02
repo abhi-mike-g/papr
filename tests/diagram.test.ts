@@ -82,6 +82,83 @@ test('FR-040/045: a diagram project is a full canvas; the scene survives reload 
 	]);
 });
 
+/** The stored scene's elements (OPFS, via the diagrams record of the open project). */
+function storedElements(page: Page): Promise<{ type?: string; isDeleted?: boolean }[]> {
+	return page.evaluate(async () => {
+		const projectId = location.pathname.split('/').filter(Boolean).pop();
+		const db = await new Promise<IDBDatabase>((resolve, reject) => {
+			const req = indexedDB.open('papr');
+			req.onsuccess = () => resolve(req.result);
+			req.onerror = () => reject(req.error);
+		});
+		const rows = await new Promise<{ ownerRef: string; sceneRef: string }[]>((resolve, reject) => {
+			const req = db.transaction('diagrams').objectStore('diagrams').getAll();
+			req.onsuccess = () => resolve(req.result);
+			req.onerror = () => reject(req.error);
+		});
+		db.close();
+		const ref = rows.find((r) => r.ownerRef === projectId)?.sceneRef ?? '';
+		let dir = await navigator.storage.getDirectory();
+		const parts = ref.split('/');
+		const file = parts.pop() ?? '';
+		for (const part of parts) dir = await dir.getDirectoryHandle(part);
+		const text = await (await (await dir.getFileHandle(file)).getFile()).text();
+		return (JSON.parse(text) as { elements: { type?: string; isDeleted?: boolean }[] }).elements;
+	});
+}
+
+test('FR-045/141: a deleted line reloads cleanly; the stored scene keeps a minimal tombstone', async ({
+	page
+}) => {
+	await createProject(page, 'diagram');
+	await waitForCanvas(page);
+	await addRectangle(page);
+	await page.getByTestId('excalidraw-host').evaluate((el) => {
+		const hook = (el as Element & { __paprExcalidraw?: unknown })
+			.__paprExcalidraw as ExcalidrawHook;
+		hook.api.updateScene({
+			elements: [
+				...hook.api.getSceneElements(),
+				...hook.convertToExcalidrawElements([
+					{
+						type: 'line',
+						x: 20,
+						y: 200,
+						points: [
+							[0, 0],
+							[120, 40]
+						]
+					}
+				])
+			]
+		});
+	});
+	await page.waitForTimeout(700);
+	// Delete the line: the canvas serializes only what is left.
+	await page.getByTestId('excalidraw-host').evaluate((el) => {
+		const hook = (el as Element & { __paprExcalidraw?: unknown })
+			.__paprExcalidraw as ExcalidrawHook;
+		hook.api.updateScene({
+			elements: hook.api.getSceneElements().filter((e) => e.type !== 'line')
+		});
+	});
+	await page.waitForTimeout(700);
+
+	const stored = await storedElements(page);
+	const tombstone = stored.find((e) => e.type === 'line');
+	expect(tombstone?.isDeleted).toBe(true);
+	expect(Object.keys(tombstone ?? {}).sort()).toEqual(
+		['id', 'isDeleted', 'type', 'updated', 'version', 'versionNonce'].sort()
+	);
+
+	// Excalidraw's restore() would throw on a line without points: the canvas
+	// must load anyway, showing only the rectangle.
+	await page.reload();
+	await waitForCanvas(page);
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	expect((await sceneShapes(page)).map((s) => s.type)).toEqual(['rectangle']);
+});
+
 test('FR-041: Excalidraw’s own island appears on tool-select and shape-select; Esc → plain canvas', async ({
 	page
 }) => {

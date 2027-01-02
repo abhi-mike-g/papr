@@ -81,6 +81,32 @@ function persistedContent(page: Page): Promise<string> {
 	);
 }
 
+/**
+ * A persisted setting, straight from IndexedDB. The settings UI updates before
+ * its async write commits, and a full navigation aborts a write still in flight
+ * (seen as a flaky 16px-vs-21px failure under load) — poll this before leaving.
+ */
+function persistedSetting(page: Page, key: string): Promise<unknown> {
+	return page.evaluate(
+		(k) =>
+			new Promise((resolve) => {
+				const req = indexedDB.open('papr');
+				req.onsuccess = () => {
+					try {
+						const store = req.result.transaction('settings', 'readonly').objectStore('settings');
+						const get = store.get(k);
+						get.onsuccess = () => resolve(get.result ? get.result.value : null);
+						get.onerror = () => resolve(null);
+					} catch {
+						resolve(null);
+					}
+				};
+				req.onerror = () => resolve(null);
+			}),
+		key
+	);
+}
+
 /** Switch layout. Nothing to await but the styling — the editor never remounts. */
 async function toPrintLayout(page: Page) {
 	await page.getByTestId('segment-print').click();
@@ -243,6 +269,7 @@ test('FR-035/FR-121: the typography setting moves every surface together', async
 	await page.goto('/settings');
 	await page.getByTestId('range-font-size').fill('21');
 	await expect(page.getByTestId('val-font-size')).toContainText('21');
+	await expect.poll(() => persistedSetting(page, 'editor.fontSize')).toBe(21);
 	await page.goBack();
 	await expect(page.getByTestId('doc-editor')).toBeVisible();
 

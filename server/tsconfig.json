@@ -1,0 +1,17 @@
+{
+	// The sync server runs on Bun, not in the browser, so it has its own config:
+	// Bun's types here must never leak into the app's program (and vice versa).
+	"compilerOptions": {
+		"target": "ESNext",
+		"module": "Preserve",
+		"moduleResolution": "bundler",
+		"lib": ["ESNext"],
+		"types": ["bun"],
+		"strict": true,
+		"noEmit": true,
+		"skipLibCheck": true,
+		"forceConsistentCasingInFileNames": true,
+		"noUncheckedIndexedAccess": true
+	},
+	"include": ["./**/*.ts"]
+}

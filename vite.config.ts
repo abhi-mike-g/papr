@@ -83,6 +83,18 @@ export default defineConfig(({ mode }) => ({
 					})
 				])
 	],
+	// Dev server only. Vite bundles dependencies before the first page load, from a
+	// scan that starts at the route files. A dependency the scan misses is found
+	// mid-load: Vite bundles again and force-reloads the page, losing whatever was
+	// just clicked (the dev smoke's flake on a cold CI runner). So scan what the
+	// routes don't lead to, as well: the service worker, the workers, and the
+	// components' own lazy imports (pdf.js).
+	optimizeDeps: {
+		entries: ['src/service-worker.ts', 'src/workers/*.ts', 'src/lib/**/*.svelte'],
+		// The scan reads only a component's script, so a lazy import inside a function
+		// that only the markup uses (MathBlockView's `use:mathFieldHost`) looks unused.
+		include: ['mathlive']
+	},
 	// Under Vitest only, resolve Svelte's browser build so component tests can
 	// mount() in jsdom (the server build has no mount). Scoped to test mode so the
 	// real static build is untouched; node persistence tests don't import the
